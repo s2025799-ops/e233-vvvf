@@ -50,12 +50,23 @@ summary{padding:10px;cursor:pointer}
 #annList{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px}
 #annList button{padding:22px 8px}#annList .playing{background:var(--p);color:#000}
 [hidden]{display:none!important}
+body{padding:8px}h1{font-size:15px;margin:0 0 6px;padding-bottom:4px;border-bottom-width:4px}
+#start{padding:8px}#status{margin:4px 0;min-height:16px;font-size:11px}.tabs{margin:4px 0 6px}.tabs button{padding:6px}
+#meter{width:min(100%,calc(38vh * 1100 / 790));margin:0 auto;border-width:4px}
+#cab{margin-top:6px;gap:8px}#mascon{height:clamp(250px,34vh,340px)}.quick{margin-top:6px}.quick button{padding:8px}
+@media (orientation:landscape) and (min-width:600px){
+  main{max-width:1100px}
+  #drivePage{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(240px,1fr);gap:8px;align-items:start}
+  #meter{grid-column:1;width:min(100%,calc((100vh - 150px) * 1100 / 790))}
+  #cab{grid-column:2;grid-row:1;margin:0}#cab>div,#cab>details{flex-basis:100%}
+  #mascon{height:clamp(230px,calc(100vh - 190px),340px)}
+  #run{grid-column:1/-1}
+}
 </style>
 </head>
 <body>
 <main>
-<h1>E233系1000番台 VVVFシミュレーター</h1>
-<div style="font-size:12px;color:var(--sub);text-align:right">版 6</div>
+<h1>E233系1000番台 VVVFシミュレーター <small style="font-weight:normal;color:var(--sub)">版7</small></h1>
 <button id="start">音声を入れる</button>
 <div id="status" role="status">レバーは上がブレーキ、下が力行です</div>
 
@@ -70,13 +81,6 @@ summary{padding:10px;cursor:pointer}
 </div>
 <div id="drivePage">
 <svg id="meter" viewBox="0 0 1100 790" role="img" aria-label="運転台モニター"></svg>
-<div id="run" class="panel">
-  <label><input type="checkbox" id="runOn" role="switch" checked><span>走行音</span></label>
-  <label><input type="radio" name="run" value="longrail" checked><span>ロングレール</span></label>
-  <label><input type="radio" name="run" value="joint"><span>ジョイント</span></label>
-  <label><input type="radio" name="run" value="bridge"><span>鉄橋</span></label>
-  <label style="flex-basis:100%"><span>再生速度</span><input type="range" id="runRate" min="0.4" max="1.2" step="0.05" value="0.75" style="flex:1"></label>
-</div>
 <div id="cab">
 <div>
   <div id="mascon">
@@ -93,6 +97,13 @@ summary{padding:10px;cursor:pointer}
   <label><span>非同期キャリア</span><input type="range" id="carrier" min="400" max="2000" step="10" value="750"><output id="carrierOut">750Hz</output></label>
   <div style="font-size:12px;color:var(--sub)">キーボード: ↓力行側 / ↑ブレーキ側 / N 切 / スペース 非常</div>
 </details>
+</div>
+<div id="run" class="panel">
+  <label><input type="checkbox" id="runOn" role="switch" checked><span>走行音</span></label>
+  <label><input type="radio" name="run" value="longrail" checked><span>ロングレール</span></label>
+  <label><input type="radio" name="run" value="joint"><span>ジョイント</span></label>
+  <label><input type="radio" name="run" value="bridge"><span>鉄橋</span></label>
+  <label style="flex-basis:100%"><span>再生速度</span><input type="range" id="runRate" min="0.4" max="1.2" step="0.05" value="0.75" style="flex:1"></label>
 </div>
 </div>
 </main>
