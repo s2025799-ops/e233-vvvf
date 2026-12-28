@@ -71,11 +71,19 @@ body{padding:8px}h1{font-size:15px;margin:0 0 6px;padding-bottom:4px;border-bott
 .keybox{width:130px;display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;background:#eee;padding:6px 0 3px;font-size:11px;color:#1a4fa0}
 .key{grid-column:1/-1;width:28px;height:28px;border-radius:50%;margin-bottom:3px;background:linear-gradient(90deg,#777 40%,#111 40% 60%,#777 60%);border:4px solid #bbb}
 #melody.playing{background:var(--p);color:#000}
+#platformSec{grid-column:1/-1;display:grid;grid-template-columns:3fr 2fr;gap:10px;margin-top:10px;align-items:center}
+#car{width:100%;border-radius:10px;display:block}#bellMsg{font-size:11px;color:var(--sub)}
+#bellBox{max-width:150px;margin:auto;padding:16px 18px 24px;background:linear-gradient(110deg,#cfcdb8,#a9a791);border-radius:22px 22px 12px 12px;box-shadow:4px 5px 0 #76745f;background-clip:border-box}
+#bellBox .tag{background:#fff;color:#e2508f;text-align:center;font-weight:bold;font-size:14px;padding:4px;margin-bottom:10px}
+#bellBox .sw{display:flex;flex-direction:column;gap:10px;background:#77766a;padding:10px;border-radius:10px}
+#bellOn,#bellOff{height:54px;font-size:20px;background:#0c0c0e;box-shadow:0 4px 0 #000a;border-radius:4px}#bellOff{background:#c4123f}
+#bellOn.pressed{transform:translateY(3px);box-shadow:none;outline:3px solid var(--n)}
+#bellType{flex:1;min-width:0;font:inherit;padding:6px}
 </style>
 </head>
 <body>
 <main>
-<h1>E233系1000番台 VVVFシミュレーター <small style="font-weight:normal;color:var(--sub)">版9</small></h1>
+<h1>E233系1000番台 VVVFシミュレーター <small style="font-weight:normal;color:var(--sub)">版10</small></h1>
 <button id="start">音声を入れる</button>
 <div id="status" role="status">レバーは上がブレーキ、下が力行です</div>
 
@@ -105,7 +113,7 @@ body{padding:8px}h1{font-size:15px;margin:0 0 6px;padding-bottom:4px;border-bott
     <div class="plate">開</div>
     <div class="hole"><button id="doorOpen" aria-label="ドアを開ける"></button></div>
   </div>
-  <div class="quick"><button id="melody">🔔 発車メロディ</button></div>
+  
   <div id="doorMsg" role="status" style="font-size:12px;color:var(--sub);margin-top:4px">ドア: 閉</div>
 </div>
 <details class="panel"><summary>設定と詳細</summary>
@@ -117,6 +125,15 @@ body{padding:8px}h1{font-size:15px;margin:0 0 6px;padding-bottom:4px;border-bott
   <div style="font-size:12px;color:var(--sub)">キーボード: ↓力行側 / ↑ブレーキ側 / N 切 / スペース 非常</div>
 </details>
 </div>
+<section id="platformSec">
+  <svg id="car" viewBox="0 0 400 360" role="img" aria-label="車内のドアと車窓"></svg>
+  <div>
+    <div id="bellBox"><div class="tag">発車ベル</div>
+      <div class="sw"><button id="bellOn">ON</button><button id="bellOff">OFF</button></div></div>
+    <label><span style="width:auto">種類</span><select id="bellType"></select></label>
+    <div id="bellMsg" role="status">OFF</div>
+  </div>
+</section>
 <div id="run" class="panel">
   <label><input type="checkbox" id="runOn" role="switch" checked><span>走行音</span></label>
   <label><input type="radio" name="run" value="longrail" checked><span>ロングレール</span></label>
@@ -232,7 +249,7 @@ async function initAudio(){
   real.connect(master);
   [seBrake, seEB, rec] = await Promise.all(['brake.mp3','eb.mp3','motor.mp3'].map(loadSound));
   await loadRun();
-  melodyBuf = await loadSound('IKST007.mp3');
+  await loadBells();
 }
 
 // 緩解音。mp3が無いときは排気音を合成
@@ -420,22 +437,73 @@ $('start').addEventListener('click',()=>{
   voice.play().then(()=>{ if(id===voiceId) voice.pause(); }).catch(()=>{});
 },{once:true});
 
-// ----- 発車メロディ: 左側のスピーカーから聞こえるように配置 -----
-let melodyBuf=null, melodySrc=null;
-function stopMelody(){
-  if(melodySrc){ melodySrc.onended=null; melodySrc.stop(); melodySrc=null; }
-  $('melody').classList.remove('playing');
+// ----- 発車ベル: 名前とファイル名はここで追加・変更(ファイル名nullは内蔵ベル) -----
+const BELLS=[['IKST007','IKST007.mp3'],['メロディ2','bell2.mp3'],['メロディ3','bell3.mp3'],['内蔵ベル',null]];
+const bellBuf=[];
+let bellSrc=null;
+function synthBell(){
+  const sr=ctx.sampleRate, b=ctx.createBuffer(1,sr,sr), d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++){
+    const t=i/sr, hit=(t*16)%1;
+    d[i]=(Math.sin(2*Math.PI*1180*t)+.6*Math.sin(2*Math.PI*1760*t)+.4*Math.sin(2*Math.PI*2640*t))*.12*Math.exp(-hit*3);
+  }
+  return b;
 }
-$('melody').onclick=()=>{
-  if(melodySrc) return stopMelody();
-  if(!soundOn){ $('doorMsg').textContent='先に「音声を入れる」を押してください'; return; }
-  if(!melodyBuf){ $('doorMsg').textContent='IKST007.mp3 を読み込めません'; return; }
+async function loadBells(){
+  await Promise.all(BELLS.map(async ([,f],i)=>bellBuf[i]=f ? await loadSound(f) : synthBell()));
+}
+function bellOff(){
+  if(bellSrc){ bellSrc.stop(); bellSrc=null; }
+  $('bellOn').classList.remove('pressed');
+}
+function bellOn(){
+  bellOff();
+  const i=+$('bellType').value, msg=$('bellMsg');
+  if(!soundOn){ msg.textContent='先に「音声を入れる」を押してください'; return; }
+  if(!bellBuf[i]){ msg.textContent=BELLS[i][1]+' を読み込めません'; return; }
   const pan=new PannerNode(ctx,{panningModel:'HRTF', positionX:-3, positionY:.8, positionZ:-1, refDistance:3});
-  melodySrc=ctx.createBufferSource(); melodySrc.buffer=melodyBuf;
-  melodySrc.connect(pan).connect(master);
-  melodySrc.onended=stopMelody; melodySrc.start();
-  $('melody').classList.add('playing');
-};
+  bellSrc=ctx.createBufferSource(); bellSrc.buffer=bellBuf[i]; bellSrc.loop=true;
+  bellSrc.connect(pan).connect(master); bellSrc.start();
+  $('bellOn').classList.add('pressed'); msg.textContent='鳴動中: '+BELLS[i][0];
+}
+BELLS.forEach(([name],i)=>$('bellType').add(new Option(name,i)));
+$('bellOn').onclick=bellOn;
+$('bellOff').onclick=()=>{ bellOff(); $('bellMsg').textContent='OFF'; };
+$('bellType').onchange=()=>{ if(bellSrc) bellOn(); };
+
+// ----- 車内のドアと車窓(自作の絵) -----
+let scroll=0, slide=0;
+(function(){
+  const strap=x=>`<path d="M${x} 22v30" stroke="#222" stroke-width="5"/><path d="M${x} 50l-13 26h26z" fill="none" stroke="#222" stroke-width="5"/>`;
+  const door=(id,x,edge)=>`<g id="${id}"><path fill="#e4e4df" fill-rule="evenodd" d="M${x} 80h80v230h-80zM${x+16} 104h48v110h-48z"/>
+    <rect x="${x+16}" y="104" width="48" height="110" rx="8" fill="none" stroke="#222" stroke-width="5"/>
+    <rect x="${edge}" y="80" width="5" height="230" fill="#f2c200"/></g>`;
+  $('car').innerHTML=`<defs>
+    <pattern id="city" width="240" height="360" patternUnits="userSpaceOnUse"><rect width="240" height="360" fill="#a9d4f5"/>
+      <path d="M0 180V140h30v-18h25v40h35v-30h30v36h30v-52h32v44h28v-24h30v40Z" fill="#8493a6"/><rect y="178" width="240" height="182" fill="#7d9b64"/></pattern>
+    <pattern id="pole" width="170" height="360" patternUnits="userSpaceOnUse"><rect x="20" y="90" width="7" height="140" fill="#555"/><rect y="196" width="170" height="4" fill="#666"/></pattern>
+    <clipPath id="way"><rect x="120" y="80" width="160" height="230"/></clipPath></defs>
+  <rect width="400" height="360" fill="#d8d7d1"/>
+  <g id="out" clip-path="url(#way)"><rect x="120" y="80" width="160" height="230" fill="url(#city)"/><rect x="120" y="80" width="160" height="230" fill="url(#pole)"/></g>
+  <g id="home" clip-path="url(#way)"><rect x="120" y="80" width="160" height="230" fill="#bcd"/><rect x="120" y="200" width="160" height="110" fill="#999"/><rect x="120" y="262" width="160" height="14" fill="#f2c200"/></g>
+  <g clip-path="url(#way)">${door('dl',120,192)}${door('dr',200,203)}</g>
+  <rect x="112" y="72" width="176" height="238" fill="none" stroke="#bbb" stroke-width="12"/>
+  <rect x="140" y="30" width="120" height="34" fill="#123"/><text id="lcd" x="200" y="52" fill="#fff" font-size="14" text-anchor="middle"></text>
+  <path d="M0 22H400" stroke="#aaa" stroke-width="6"/>${[40,85,315,360].map(strap).join('')}
+  <path d="M0 232h88v48H0z" fill="#a8323a"/><path d="M312 232h88v48h-88z" fill="#1f6f72"/><path d="M0 280h88v30H0zM312 280h88v30h-88z" fill="#333"/>
+  <rect x="88" y="200" width="14" height="112" rx="7" fill="#f4f3ee"/><rect x="298" y="200" width="14" height="112" rx="7" fill="#f4f3ee"/>
+  <rect y="310" width="400" height="50" fill="#998b87"/><path d="M122 310h156l16 34H106z" fill="#f2c200"/>`;
+})();
+function updateScene(dt){
+  scroll=(scroll+speed*dt*6)%40800;
+  $('city').setAttribute('patternTransform',`translate(${-(scroll*.35)%240} 0)`);
+  $('pole').setAttribute('patternTransform',`translate(${-scroll%170} 0)`);
+  slide+=((doorOpen?1:0)-slide)*Math.min(1,dt*3);
+  $('dl').setAttribute('transform',`translate(${-78*slide} 0)`);
+  $('dr').setAttribute('transform',`translate(${78*slide} 0)`);
+  $('home').style.display=doorOpen||slide>.02||speed<.5 ? '' : 'none';
+  $('lcd').textContent=doorOpen?'ドアが開いています':speed>.5?'走行中 '+Math.floor(speed)+' km/h':'停車中';
+}
 
 // ----- ドアとホームの環境音 -----
 const DOOR_FILES={open:'door_open.mp3', close:'door_close.mp3', platform:'platform.mp3'};
@@ -574,6 +642,7 @@ function loop(now){
     node.parameters.get('brake').setValueAtTime(+braking, ctx.currentTime);
   }
   updateMeters(dt);
+  updateScene(dt);
   if(soundOn && node) updateRun();
   $('freq').textContent = fs.toFixed(1) + ' Hz';
   $('mode').textContent = !drive ? '停止' : pulses ? `同期 ${pulses}パルス` : `非同期 ${$('carrier').value} Hz`;
