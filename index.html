@@ -79,11 +79,15 @@ body{padding:8px}h1{font-size:15px;margin:0 0 6px;padding-bottom:4px;border-bott
 #bellOn,#bellOff{height:54px;font-size:20px;background:#0c0c0e;box-shadow:0 4px 0 #000a;border-radius:4px}#bellOff{background:#c4123f}
 #bellOn.pressed{transform:translateY(3px);box-shadow:none;outline:3px solid var(--n)}
 #bellType{flex:1;min-width:0;font:inherit;padding:6px}
+#fx{grid-column:1/-1;margin:10px 0 0;padding:12px}#fxOn{width:100%}#fxOn[aria-pressed="true"]{background:var(--p);color:#000}
+#fxList{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 12px;margin:8px 0}
+#fxList>div{display:flex;justify-content:space-between;align-items:center}#fxList label{margin:0}#fxList label span{width:auto}#fxList label input{flex:none}
+#fxList button{padding:4px 10px;font-size:12px}#fxMsg{font-size:11px;color:var(--sub)}
 </style>
 </head>
 <body>
 <main>
-<h1>E233系1000番台 VVVFシミュレーター <small style="font-weight:normal;color:var(--sub)">版10</small></h1>
+<h1>E233系1000番台 VVVFシミュレーター <small style="font-weight:normal;color:var(--sub)">版11</small></h1>
 <button id="start">音声を入れる</button>
 <div id="status" role="status">レバーは上がブレーキ、下が力行です</div>
 
@@ -134,6 +138,12 @@ body{padding:8px}h1{font-size:15px;margin:0 0 6px;padding-bottom:4px;border-bott
     <div id="bellMsg" role="status">OFF</div>
   </div>
 </section>
+<div id="fx" class="panel">
+  <button id="fxOn" aria-pressed="false">ランダム効果音: OFF</button>
+  <div id="fxList"></div>
+  <label><span style="width:auto">間隔(平均)</span><input type="range" id="fxGap" min="4" max="40" step="1" value="12"><output id="fxGapOut">12秒</output></label>
+  <div id="fxMsg" role="status">走行中に鳴ります</div>
+</div>
 <div id="run" class="panel">
   <label><input type="checkbox" id="runOn" role="switch" checked><span>走行音</span></label>
   <label><input type="radio" name="run" value="longrail" checked><span>ロングレール</span></label>
@@ -250,6 +260,7 @@ async function initAudio(){
   [seBrake, seEB, rec] = await Promise.all(['brake.mp3','eb.mp3','motor.mp3'].map(loadSound));
   await loadRun();
   await loadBells();
+  await loadFx();
 }
 
 // 緩解音。mp3が無いときは排気音を合成
@@ -471,6 +482,57 @@ $('bellOn').onclick=bellOn;
 $('bellOff').onclick=()=>{ bellOff(); $('bellMsg').textContent='OFF'; };
 $('bellType').onchange=()=>{ if(bellSrc) bellOn(); };
 
+// ----- 走行中のランダム効果音: mp3があれば使い、無ければ合成音 -----
+const FX=[['空気バネ','airspring',1.2],['フランジ','flange',1.8],['ポイント通過','point',1.6],['連結部の軋み','coupler',.9]];
+const fxBuf=[];
+let fxEnabled=false, fxWait=3, fxSrc=null;
+function synthFx(type,len){
+  const sr=ctx.sampleRate, b=ctx.createBuffer(1,Math.ceil(sr*len),sr), d=b.getChannelData(0);
+  let lp=0, ph=0;
+  for(let i=0;i<d.length;i++){
+    const t=i/sr, n=Math.random()-.5, env=Math.sin(Math.PI*i/d.length);
+    if(type==='airspring'){ lp+=.35*(n-lp); d[i]=(n-lp)*.3*env*Math.exp(-t); }
+    if(type==='flange'){ ph+=2*Math.PI*(2650+40*Math.sin(2*Math.PI*6*t))/sr; d[i]=(Math.sin(ph)+.4*Math.sin(2.01*ph))*.07*env*env; }
+    if(type==='point'){
+      lp+=.12*(n-lp);
+      for(const at of [0,.11,.42,.53,.9,1.01]) if(t>=at) d[i]+=(lp*1.4+.12*Math.sin(2*Math.PI*95*(t-at)))*Math.exp(-(t-at)*35);
+    }
+    if(type==='coupler'){ ph+=(130+60*Math.sin(2*Math.PI*1.7*t)+n*90)/sr; lp+=.25*((ph%1)-.5-lp); d[i]=lp*.35*env*(Math.sin(2*Math.PI*9*t)>-.3?1:.2); }
+  }
+  return b;
+}
+async function loadFx(){
+  await Promise.all(FX.map(async ([,f,len],i)=>fxBuf[i]=await loadSound(f+'.mp3') || synthFx(f,len)));
+}
+function playFx(i){
+  if(!soundOn || !fxBuf[i]){ $('fxMsg').textContent='先に「音声を入れる」を押してください'; return; }
+  fxSrc?.stop();
+  fxSrc=ctx.createBufferSource(); fxSrc.buffer=fxBuf[i];
+  fxSrc.connect(master); fxSrc.start();
+  $('fxMsg').textContent='♪ '+FX[i][0];
+}
+FX.forEach(([name],i)=>{
+  const row=document.createElement('div');
+  row.innerHTML=`<label><input type="checkbox" checked><span>${name}</span></label><button>試聴</button>`;
+  row.querySelector('button').onclick=()=>playFx(i);
+  $('fxList').append(row);
+});
+$('fxOn').onclick=()=>{
+  fxEnabled=!fxEnabled; fxWait=2;
+  $('fxOn').textContent='ランダム効果音: '+(fxEnabled?'ON':'OFF');
+  $('fxOn').setAttribute('aria-pressed',fxEnabled);
+};
+$('fxGap').oninput=e=>{ $('fxGapOut').textContent=e.target.value+'秒'; fxWait=Math.min(fxWait,+e.target.value); };
+function updateFx(dt){
+  if(!fxEnabled || !soundOn || speed<5) return;
+  fxWait-=dt;
+  if(fxWait>0) return;
+  fxWait=+$('fxGap').value*(.5+Math.random());
+  const list=[...$('fxList').querySelectorAll('input')].map((c,i)=>c.checked?i:-1)
+    .filter(i=>i>=0 && !(i===1 && speed>70)); // フランジ音は70km/h以下
+  if(list.length) playFx(list[Math.floor(Math.random()*list.length)]);
+}
+
 // ----- 車内のドアと車窓(自作の絵) -----
 let scroll=0, slide=0;
 (function(){
@@ -643,6 +705,7 @@ function loop(now){
   }
   updateMeters(dt);
   updateScene(dt);
+  updateFx(dt);
   if(soundOn && node) updateRun();
   $('freq').textContent = fs.toFixed(1) + ' Hz';
   $('mode').textContent = !drive ? '停止' : pulses ? `同期 ${pulses}パルス` : `非同期 ${$('carrier').value} Hz`;
