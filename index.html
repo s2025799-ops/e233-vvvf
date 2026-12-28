@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>E233系 VVVFシミュレーター</title>
+<title>E233系1000番台 VVVFシミュレーター</title>
 <style>
 :root{--bg:#17191c;--panel:#23272c;--text:#f2f3f4;--sub:#9aa1a9;--orange:#f15a22;--p:#35c46a;--n:#ffcc33;--b:#ff5a4d}
 *{box-sizing:border-box}
@@ -31,7 +31,7 @@ label span{width:96px}label input{flex:1;accent-color:var(--orange)}
 </head>
 <body>
 <main>
-<h1>E233系 VVVFシミュレーター</h1>
+<h1>E233系1000番台 VVVFシミュレーター</h1>
 <button id="start">音声を入れる</button>
 <div id="status" role="status">レバーは上がブレーキ、下が力行です</div>
 
@@ -58,8 +58,8 @@ label span{width:96px}label input{flex:1;accent-color:var(--orange)}
 </section>
 
 <section class="panel">
-  <label><span>音量</span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.6"></label>
-  <label><span>非同期キャリア</span><input type="range" id="carrier" min="400" max="2000" step="10" value="1050"><output id="carrierOut">1050Hz</output></label>
+  <label><span>音量</span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.8"></label>
+  <label><span>非同期キャリア</span><input type="range" id="carrier" min="400" max="2000" step="10" value="750"><output id="carrierOut">750Hz</output></label>
   <div style="font-size:12px;color:var(--sub)">キーボード: ↓力行側 / ↑ブレーキ側 / N 切 / スペース 非常</div>
 </section>
 </main>
@@ -68,11 +68,9 @@ label span{width:96px}label input{flex:1;accent-color:var(--orange)}
 // ===== 調整用の定数(実測値ではなく近似。実車の録音に合わせて変更してください) =====
 const HZ_PER_KMH = 1.31;          // 速度→インバータ周波数(4極・歯車比6.06・車輪径820mmで概算)
 const BASE_HZ = 55;               // この周波数で出力電圧が最大
-const PATTERN = [                 // [この周波数未満, 同期パルス数(0=非同期)]
-  [42, 0], [55, 9], [68, 5], [82, 3], [Infinity, 1]
-];
-const POWER_ACC = 3.0, BRAKE_DEC = 5.0, EB_DEC = 5.2; // km/h/s(最大ノッチ)
-const MAX_SPEED = 120, REGEN_OFF = 3;
+const ASYNC_END_POWER = 34, ASYNC_END_BRAKE = 45; // 非同期⇔同期の切替速度(km/h、録音から)
+const POWER_ACC = 2.5, BRAKE_DEC = 5.0, EB_DEC = 5.2; // km/h/s(最大ノッチ)
+const MAX_SPEED = 120, REGEN_OFF = 1;
 
 const $ = id => document.getElementById(id);
 const lever = $('lever');
@@ -81,26 +79,28 @@ let ctx, node, master, seBrake, seEB, soundOn = false, ready = null;
 
 // ----- 音源: 三相PWMの線間電圧+歯車音+走行音 -----
 const WORKLET = `
+const D={"comps":[["x",0,16],["x",0,32],["s",0,1],["s",0,2],["s",0,4],["s",0,8],["s",0,10],["s",0,12],["s",0,14],["s",0,18],["s",0,22],["s",0,24],["s",0,26],["s",0,30],["s",0,34],["s",0,36],["s",0,46],["s",0,48],["a",1,-6],["a",1,6],["a",2,-4],["a",2,4],["a",4,0]],"bands":[1450,1650,2350,2980],"p":[[23,64,155,472,347,696,706,533,621,407,335,375,579,673,397,434,972,519,519],[8,23,35,58,77,74,136,84,84,104,161,285,262,221,189,254,425,262,262],[503,503,503,503,503,503,503,503,790,381,325,295,330,326,350,416,444,492,492],[38,38,38,38,38,38,38,38,64,106,189,396,801,1531,819,545,440,424,424],[68,68,68,68,68,68,68,68,68,84,78,81,153,312,349,277,270,314,314],[104,104,104,104,104,104,104,104,74,106,203,221,372,474,390,479,948,924,924],[54,54,54,54,54,54,54,54,321,95,63,69,60,27,52,77,60,52,52],[1292,1292,1292,1292,1292,1292,1292,1292,1221,1633,349,104,89,85,74,71,58,84,84],[152,152,152,152,152,152,152,152,356,152,180,200,236,236,233,233,311,248,248],[116,116,116,116,116,116,116,116,130,157,178,188,225,240,213,208,323,266,266],[9,9,9,9,9,9,9,9,23,26,27,32,47,52,42,43,39,35,35],[802,802,802,802,802,802,802,802,101,80,32,42,42,47,33,37,43,32,32],[42,42,42,42,42,42,42,42,48,14,29,38,27,26,26,22,26,72,72],[18,18,18,18,18,18,18,18,22,45,36,48,54,51,55,78,121,88,88],[19,19,19,19,19,19,19,19,20,21,32,46,57,47,46,67,121,86,86],[345,345,345,345,345,345,345,345,19,9,9,6,16,15,12,12,10,17,17],[47,47,47,47,47,47,47,47,32,72,45,39,44,28,31,50,34,26,26],[158,158,158,158,158,158,158,158,156,91,115,142,155,71,62,116,63,35,35],[5,31,124,517,576,299,171,275,275,275,275,275,275,275,275,275,275,275,275],[4,13,36,54,82,273,906,1164,1164,1164,1164,1164,1164,1164,1164,1164,1164,1164,1164],[23,41,64,55,47,39,24,18,18,18,18,18,18,18,18,18,18,18,18],[23,43,52,24,25,25,24,18,18,18,18,18,18,18,18,18,18,18,18],[19,38,39,28,10,26,25,14,14,14,14,14,14,14,14,14,14,14,14],[38,92,153,200,212,174,125,95,95,95,95,95,95,95,95,95,95,95,95],[35,84,155,187,194,176,122,87,87,87,87,87,87,87,87,87,87,87,87],[4,21,57,92,108,116,104,93,93,93,93,93,93,93,93,93,93,93,93],[43,98,108,67,30,75,69,39,39,39,39,39,39,39,39,39,39,39,39]],"b":[[71,71,168,447,304,622,764,519,553,392,332,340,550,779,520,675,1481,594,594],[18,18,31,54,68,66,122,99,80,230,148,266,255,262,225,336,463,330,330],[347,347,347,347,347,347,347,347,347,347,301,311,327,354,390,498,589,558,558],[203,203,203,203,203,203,203,203,203,203,201,342,750,1927,1129,893,759,610,610],[101,101,101,101,101,101,101,101,101,101,66,171,164,410,408,307,355,389,389],[120,120,120,120,120,120,120,120,120,120,243,243,309,519,476,690,1356,915,915],[380,380,380,380,380,380,380,380,380,380,92,104,75,59,81,64,42,50,50],[4253,4253,4253,4253,4253,4253,4253,4253,4253,4253,774,663,296,405,757,492,169,300,300],[362,362,362,362,362,362,362,362,362,362,222,205,234,290,303,385,560,295,295],[155,155,155,155,155,155,155,155,155,155,159,189,220,284,285,340,489,259,259],[24,24,24,24,24,24,24,24,24,24,10,27,57,32,41,37,39,36,36],[1328,1328,1328,1328,1328,1328,1328,1328,1328,1328,391,92,92,48,40,40,53,46,46],[25,25,25,25,25,25,25,25,25,25,37,25,25,24,26,28,27,73,73],[30,30,30,30,30,30,30,30,30,30,29,51,56,53,62,110,144,114,114],[12,12,12,12,12,12,12,12,12,12,28,42,52,54,54,91,132,113,113],[325,325,325,325,325,325,325,325,325,325,84,8,27,17,22,29,30,23,23],[38,38,38,38,38,38,38,38,38,38,24,26,39,19,22,56,25,17,17],[104,104,104,104,104,104,104,104,104,104,104,135,161,74,74,140,70,32,32],[16,16,110,330,608,266,143,234,554,686,686,686,686,686,686,686,686,686,686],[9,9,35,46,63,216,663,970,819,601,601,601,601,601,601,601,601,601,601],[43,43,67,64,62,63,61,56,42,104,104,104,104,104,104,104,104,104,104],[43,43,40,38,20,40,56,51,53,46,46,46,46,46,46,46,46,46,46],[43,43,80,61,36,11,23,33,25,18,18,18,18,18,18,18,18,18,18],[94,94,179,234,270,290,262,235,183,182,182,182,182,182,182,182,182,182,182],[106,106,175,231,245,294,265,210,168,122,122,122,122,122,122,122,122,122,122],[17,17,46,82,114,140,152,125,101,80,80,80,80,80,80,80,80,80,80],[106,106,168,153,87,41,70,92,76,52,52,52,52,52,52,52,52,52,52]]};
 class VVVF extends AudioWorkletProcessor{
-  static get parameterDescriptors(){return [
-    {name:'fs',defaultValue:0},{name:'fc',defaultValue:1050},{name:'pulses',defaultValue:0},
-    {name:'m',defaultValue:0},{name:'drive',defaultValue:0},{name:'speed',defaultValue:0}]}
-  constructor(){super();this.a=0;this.c=0;this.g=0;this.lp=0;this.r=0}
+  static get parameterDescriptors(){return ['speed','fc','brake','async','drive'].map(name=>({name,defaultValue:name==='fc'?750:0}))}
+  constructor(){super();this.ph=D.comps.map(()=>Math.random());this.am=D.comps.concat(D.bands).map(()=>0);this.lp=0;
+    this.res=D.bands.map(f=>{const R=.99,a=2*R*Math.cos(2*Math.PI*f/sampleRate);let y1=0,y2=0,s=0;
+      const step=()=>{const y=Math.random()-.5+a*y1-R*R*y2;y2=y1;y1=y;return y};
+      for(let i=0;i<8000;i++){const y=step();s+=y*y}const g=1/Math.sqrt(s/8000);return ()=>step()*g})}
   process(_,out,p){
-    const o=out[0][0],fs=p.fs[0],n=p.pulses[0],m=p.m[0],d=p.drive[0],v=p.speed[0];
+    const o=out[0][0],v=p.speed[0],fc=p.fc[0],as=p.async[0]>.5,drive=p.drive[0],T=p.brake[0]>.5?D.b:D.p;
+    const x=Math.min(v/5,17.999),i0=x|0,q=x-i0,fr=v/1.533,move=Math.min(v/3,1);
+    const target=this.am.map((_,j)=>{const reg=j<D.comps.length?D.comps[j][0]:'a';
+      const on=reg==='x'?(drive>0?1:.25):(reg==='a')===as?drive:0;
+      return on*move*(T[j][i0]*(1-q)+T[j][i0+1]*q)/1e4});
     for(let i=0;i<o.length;i++){
-      this.a=(this.a+fs/sampleRate)%1;
-      this.g=(this.g+v*14/sampleRate)%1;
-      this.c=(this.c+p.fc[0]/sampleRate)%1;
-      const car=n?(this.a*n)%1:this.c, tri=4*Math.abs(car-.5)-1;
-      const t=2*Math.PI*this.a;
-      let u,w;
-      if(n===1){u=Math.sin(t)>0?1:-1;w=Math.sin(t-2.0944)>0?1:-1}
-      else{u=m*Math.sin(t)>tri?1:-1;w=m*Math.sin(t-2.0944)>tri?1:-1}
-      this.lp+=.35*((u-w)/2-this.lp);
-      this.r+=.04*(Math.random()*2-1-this.r);
-      const gear=Math.sin(2*Math.PI*this.g)*Math.min(v/60,1);
-      o[i]=d*(this.lp*.22+gear*.05)+gear*.015+this.r*Math.min(v/100,1)*.5;
+      let y=0;
+      for(let j=0;j<this.am.length;j++){
+        this.am[j]+=.002*(target[j]-this.am[j]);
+        if(j<D.comps.length){const c=D.comps[j];this.ph[j]=(this.ph[j]+(c[1]*fc+c[2]*fr)/sampleRate)%1;y+=this.am[j]*Math.sin(2*Math.PI*this.ph[j])}
+        else y+=this.am[j]*this.res[j-D.comps.length]();
+      }
+      this.lp+=.05*(Math.random()-.5-this.lp);
+      o[i]=Math.max(-1,Math.min(1,y+this.lp*Math.min(v/90,1)*1.0));
     }
     return true}
 }
@@ -194,7 +194,7 @@ function accel(){
   if(notch < 0) return BRAKE_DEC * notch/8 - drag;
   if(notch > 0){
     // 高速域は定出力・特性領域として加速度を落とす
-    const f = speed < 40 ? 1 : speed < 75 ? 40/speed : 40*75/(speed*speed);
+    const f = Math.min(1, 40/speed);
     return POWER_ACC * notch/5 * f - drag;
   }
   return -drag;
@@ -220,15 +220,17 @@ function loop(now){
   // 非常ブレーキは空気ブレーキのみとして扱う
   const drive = speed < MAX_SPEED && notch > 0 || notch < 0 && notch > -9 && speed > REGEN_OFF ? 1 : 0;
   const fs = drive ? Math.max(speed*HZ_PER_KMH, 1) : 0;
-  const pulses = PATTERN.find(p => fs < p[0])[1];
+  const braking = notch < 0;
+  const isAsync = speed < (braking ? ASYNC_END_BRAKE : ASYNC_END_POWER);
+  const pulses = isAsync ? 0 : 1;
   const m = Math.min(1, .08 + .92*fs/BASE_HZ);
 
   if(node && soundOn){
     const level = Math.min(Math.abs(notch)/(notch > 0 ? 3 : 4), 1)*.4 + .6;
     const set = (name, v, tc=.03) => node.parameters.get(name).setTargetAtTime(v, ctx.currentTime, tc);
-    set('fs', fs); set('fc', +$('carrier').value); set('m', m);
-    set('drive', drive*level); set('speed', speed);
-    node.parameters.get('pulses').setValueAtTime(pulses, ctx.currentTime);
+    set('speed', speed); set('fc', +$('carrier').value); set('drive', drive*level);
+    node.parameters.get('async').setValueAtTime(+isAsync, ctx.currentTime);
+    node.parameters.get('brake').setValueAtTime(+braking, ctx.currentTime);
   }
   $('speed').firstChild.textContent = speed.toFixed(1) + ' ';
   $('freq').textContent = fs.toFixed(1) + ' Hz';
