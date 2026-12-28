@@ -27,42 +27,58 @@ canvas{width:100%;height:70px;display:block;margin-top:12px}
 .quick{display:flex;gap:8px;margin-top:12px}.quick button{flex:1}
 label{display:flex;gap:10px;align-items:center;font-size:13px;margin:6px 0}
 label span{width:96px}label input{flex:1;accent-color:var(--orange)}
+
+main{max-width:860px}
+#meter{width:100%;display:block;background:#2f3342;border:8px solid #0b0b0d;border-radius:14px;font-style:italic;font-weight:bold}
+#meter .up{font-style:normal}
+#cab{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;align-items:flex-start}
+#cab>div,#cab>details{flex:1 1 280px}
+#mascon{position:relative;height:340px;background:linear-gradient(#555a63,#33373e);border-radius:14px;touch-action:none;cursor:grab}
+#slot{position:absolute;left:62%;top:30px;bottom:30px;width:14px;margin-left:-7px;background:#08090a;border-radius:7px}
+#knob{position:absolute;left:62%;width:150px;height:46px;margin:-23px 0 0 -75px;border-radius:23px;background:linear-gradient(#4a4d52,#0d0e10);box-shadow:0 8px 10px #0008;color:#fff;font-weight:bold;display:grid;place-items:center;transition:top .08s}
+#ticks{position:absolute;left:0;top:30px;bottom:30px;width:28%}
+#ticks span{position:absolute;right:0;transform:translateY(-50%);font-size:12px;font-weight:bold}
+#lever{position:absolute;opacity:0;width:1px;height:1px}
+#mascon:focus-within{outline:2px solid var(--n)}
+summary{padding:10px;cursor:pointer}
+#run{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:12px;padding:12px}
+#run label{margin:0}#run input{width:auto;flex:none}#run label span{width:auto}
+#runOn{appearance:none;width:44px!important;height:24px;border-radius:12px;background:#555;position:relative;margin:0}
+#runOn::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff}
+#runOn:checked{background:var(--p)}#runOn:checked::after{left:23px}
 </style>
 </head>
 <body>
 <main>
 <h1>E233系1000番台 VVVFシミュレーター</h1>
+<div style="font-size:12px;color:var(--sub);text-align:right">版 4(走行音スイッチ付き)</div>
 <button id="start">音声を入れる</button>
 <div id="status" role="status">レバーは上がブレーキ、下が力行です</div>
 
-<section class="panel">
-  <div id="speed">0.0 <small>km/h</small></div>
-  <dl>
-    <dt>ノッチ</dt><dd id="notch">切 (N)</dd>
-    <dt>インバータ周波数</dt><dd id="freq">0 Hz</dd>
-    <dt>PWMモード</dt><dd id="mode">停止</dd>
-  </dl>
-  <canvas id="wave" width="736" height="140" aria-label="出力電圧波形"></canvas>
-</section>
-
-<section class="panel">
-  <div class="drive">
-    <div class="ticks" id="ticks"></div>
-    <input type="range" id="lever" min="-5" max="9" step="1" value="0" aria-label="マスコンレバー">
+<svg id="meter" viewBox="0 0 1100 790" role="img" aria-label="運転台モニター"></svg>
+<div id="run" class="panel">
+  <label><input type="checkbox" id="runOn" role="switch" checked><span>走行音</span></label>
+  <label><input type="radio" name="run" value="longrail" checked><span>ロングレール</span></label>
+  <label><input type="radio" name="run" value="joint"><span>ジョイント</span></label>
+  <label><input type="radio" name="run" value="bridge"><span>鉄橋</span></label>
+</div>
+<div id="cab">
+<div>
+  <div id="mascon">
+    <div id="ticks"></div><div id="slot"></div><div id="knob">切</div>
+    <input type="range" id="lever" min="-5" max="9" step="1" value="0" aria-label="マスコンハンドル">
   </div>
-  <div class="quick">
-    <button data-v="9" style="background:#b3261e">非常</button>
-    <button data-v="0">切</button>
-    <button id="reset">停車に戻す</button>
-  </div>
-</section>
-
-<section class="panel">
+  <div class="quick"><button data-v="9" style="background:#b3261e">非常</button><button data-v="0">切</button><button id="reset">停車に戻す</button></div>
+</div>
+<details class="panel"><summary>設定と詳細</summary>
+  <dl><dt>ノッチ</dt><dd id="notch"></dd><dt>インバータ周波数</dt><dd id="freq"></dd><dt>PWMモード</dt><dd id="mode"></dd></dl>
+  <canvas id="wave" width="736" height="140"></canvas>
   <label><span>音量</span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.8"></label>
   <label><span>実音の割合</span><input type="range" id="mix" min="0" max="1" step="0.05" value="1"></label>
   <label><span>非同期キャリア</span><input type="range" id="carrier" min="400" max="2000" step="10" value="750"><output id="carrierOut">750Hz</output></label>
   <div style="font-size:12px;color:var(--sub)">キーボード: ↓力行側 / ↑ブレーキ側 / N 切 / スペース 非常</div>
-</section>
+</details>
+</div>
 </main>
 
 <script>
@@ -100,8 +116,7 @@ class VVVF extends AudioWorkletProcessor{
         if(j<D.comps.length){const c=D.comps[j];this.ph[j]=(this.ph[j]+(c[1]*fc+c[2]*fr)/sampleRate)%1;y+=this.am[j]*Math.sin(2*Math.PI*this.ph[j])}
         else y+=this.am[j]*this.res[j-D.comps.length]();
       }
-      this.lp+=.05*(Math.random()-.5-this.lp);
-      o[i]=Math.max(-1,Math.min(1,y+this.lp*Math.min(v/90,1)*1.0));
+      o[i]=Math.max(-1,Math.min(1,y));
     }
     return true}
 }
@@ -170,6 +185,7 @@ async function initAudio(){
   node.connect(synth).connect(master).connect(ctx.destination);
   real.connect(master);
   [seBrake, seEB, rec] = await Promise.all(['brake.mp3','eb.mp3','motor.mp3'].map(loadSound));
+  await loadRun();
 }
 
 // 緩解音。mp3が無いときは排気音を合成
@@ -202,6 +218,131 @@ $('start').onclick = async function(){
   this.disabled = false;
 };
 
+// ----- 運転台モニター(SVG) -----
+const M=$('meter');
+function el(tag,attr,text){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attr)e.setAttribute(k,attr[k]);if(text!==undefined)e.textContent=text;M.append(e);return e}
+const rect=(x,y,w,h,fill,o={})=>el('rect',{x,y,width:w,height:h,fill,...o});
+const txt=(x,y,s,size,o={})=>el('text',{x,y,'font-size':size,fill:'#fff','text-anchor':'middle','dominant-baseline':'central',...o},s);
+const line=(x1,y1,x2,y2,w,c='#fff')=>el('line',{x1,y1,x2,y2,stroke:c,'stroke-width':w});
+const polar=(cx,cy,r,a)=>[cx+r*Math.sin(a*Math.PI/180),cy-r*Math.cos(a*Math.PI/180)];
+function dial(cx,cy,r,a0,a1,max,minor,major,labels,size,spokes){
+  const at=v=>a0+(a1-a0)*v/max;
+  el('path',{d:`M${cx} ${cy}L${polar(cx,cy,r-20,a0)}A${r-20} ${r-20} 0 1 1 ${polar(cx,cy,r-20,a1)}Z`,fill:'#000'});
+  for(let i=1;i<spokes;i++)line(cx,cy,...polar(cx,cy,r-20,at(max*i/spokes)),2,'#667');
+  for(let i=0;i<=Math.round(max/minor);i++){const v=i*minor,big=Math.abs(v/major-Math.round(v/major))<1e-6;
+    line(...polar(cx,cy,r-(big?16:12),at(v)),...polar(cx,cy,r+(big?8:2),at(v)),big?5:2)}
+  labels.forEach(([v,s])=>txt(...polar(cx,cy,r+size*1.1,at(v)),s,size));
+  const n=el('path',{d:`M${cx-5} ${cy+18}L${cx-8} ${cy-r+45}L${cx} ${cy-r+25}L${cx+8} ${cy-r+45}L${cx+5} ${cy+18}Z`,fill:'#fff'});
+  el('circle',{cx,cy,r:10,fill:'#c3cede',stroke:'#fff','stroke-width':5});
+  return v=>n.setAttribute('transform',`rotate(${at(v)} ${cx} ${cy})`);
+}
+const volt=dial(200,185,100,-117,92,150,5,50,[[0,'0'],[50,'50'],[100,'100'],[150,'150']],26,2);
+const line15=dial(500,185,100,-117,92,2,.1,.5,[[0,'0'],[.5,'.5'],[1,'1'],[1.5,'1.5'],[2,'2']],26,2);
+txt(305,240,'V',34);txt(605,245,'kV',34);
+const speedo=dial(800,570,185,-118,118,160,2,20,[0,20,40,60,80,100,120,140,160].map(v=>[v,v]),38,8);
+const digital=txt(820,745,'0',96,{'text-anchor':'end'});txt(835,765,'km/h',26,{'text-anchor':'start'});
+
+rect(650,20,440,290,'#4d5065',{rx:14});
+function lamp(x,y,w,h,label,color){
+  const r=rect(x,y,w,h,'#23252f');
+  const cols=label.split(' '), t=cols.map((c,i)=>txt(x+w/2+(cols.length/2-.5-i)*18,y+h/2,c,h>100?21:16,{class:'up','writing-mode':'vertical-rl'}));
+  return on=>{r.setAttribute('fill',on?color:'#23252f');t.forEach(e=>e.setAttribute('fill',on?'#111':'#dde'))};
+}
+const G='#9cff78',O='#ffb24d',R='#ff8a8a';
+const lamps=['P電源','パターン 接近','ブレーキ 動作','非常 ブレーキ','ブレーキ 開放','ATS-P','故障','ATS電源','ATS動作']
+  .map((s,i)=>lamp(662+i*47,35,43,115,s,i===0||i===5?G:i===3?R:O));
+['','三相','非常短絡','耐雪 ブレーキ','直通予備','定速'].forEach((s,i)=>lamp(662+i*60,165,52,130,s,O)(false));
+lamp(1025,160,52,140,'駐車ブレーキ',O)(false);
+
+const ebLamp=rect(60,300,100,50,'#23252f',{rx:6,stroke:'#f55','stroke-width':3});txt(110,326,'非常',24,{class:'up'});
+rect(60,358,100,32,'none',{stroke:'#4a7',rx:6,'stroke-width':3});txt(110,375,'抑速',20,{class:'up'});
+const steps=Array.from({length:8},(_,i)=>rect(45,711-i*40,100,30,'#000'));
+function bar(x,y0,y1,min,max,labels,title,minor){
+  const Y=v=>y1-(y1-y0)*(v-min)/(max-min);
+  txt(x+25,y0-28,title,32);txt(x+115,y0-28,'kPa',26);
+  rect(x,y0,60,y1-y0,'#000');
+  for(let v=min;v<=max;v+=minor){const big=labels.includes(v);line(x+68,Y(v),x+(big?94:84),Y(v),big?4:2);if(big)txt(x+100,Y(v),v,24,{'text-anchor':'start'})}
+  return Y;
+}
+const bcY=bar(185,350,750,0,800,[0,200,400,600,800],'BC',20);
+const bcFill=rect(185,750,60,0,'#c3cede'), bcPin=el('path',{d:'M180 -8H255L272 0L255 8H180Z',fill:'#fff'});
+const mrY=bar(410,350,750,700,1000,[700,800,900,1000],'MR',20);
+rect(410,mrY(880),60,mrY(780)-mrY(880),'#c9694f');
+const mrPin=el('path',{d:'M405 -8H470L487 0L470 8H405Z',fill:'#ff5a40'});
+
+let bc=300, mr=850, compressor=false, lastNotch=0;
+function updateMeters(dt){
+  // BCとMRは見た目用の簡易モデル(回生中は空気圧を低めにする)
+  const target = notch===-9 ? 420 : notch<0 ? -notch*45*(speed>1?.35:1) : 0;
+  bc += (target-bc)*Math.min(1,dt*5);
+  if(notch<0 && notch<lastNotch) mr -= (lastNotch-Math.max(notch,lastNotch-9))*2;
+  lastNotch=notch;
+  if(mr<800) compressor=true; if(mr>875) compressor=false;
+  mr += (compressor?5:-.3)*dt;
+  bcFill.setAttribute('y',bcY(bc)); bcFill.setAttribute('height',750-bcY(bc));
+  bcPin.setAttribute('transform',`translate(0 ${bcY(bc)})`);
+  mrPin.setAttribute('transform',`translate(0 ${mrY(mr)})`);
+  speedo(speed); digital.textContent=Math.floor(speed);
+  volt(100); line15(notch>0&&speed>0 ? 1.5-notch*.012 : notch<0&&speed>5 ? 1.57 : 1.52);
+  const on=[1,0,notch<0,notch===-9,0,1,0,0,0];
+  lamps.forEach((f,i)=>f(!!on[i]));
+  ebLamp.setAttribute('fill',notch===-9?'#ff9c9c':'#23252f');
+  steps.forEach((s,i)=>s.setAttribute('fill',-notch>i?'#ffb24d':'#000'));
+}
+
+// ----- 1段緩解ごとの「ヒュルッ」 -----
+function chirp(delay){
+  const t=ctx.currentTime+delay, len=.2;
+  const b=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*len),ctx.sampleRate), d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  const s=ctx.createBufferSource(), f=ctx.createBiquadFilter(), g=ctx.createGain();
+  s.buffer=b; f.type='bandpass'; f.Q.value=9;
+  f.frequency.setValueAtTime(3200,t); f.frequency.exponentialRampToValueAtTime(900,t+len);
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.3,t+.02); g.gain.exponentialRampToValueAtTime(.001,t+len);
+  s.connect(f).connect(g).connect(master); s.start(t);
+}
+
+// ----- 走行音(mp3があれば使い、無ければ合成音) -----
+const RUN_TYPES=['longrail','joint','bridge'];
+const runBuf={}, runFile={};
+let runSrc=null, runGain=null, runType=null;
+
+function makeRun(type){
+  const sr=ctx.sampleRate, len=type==='joint'?1.5:2, b=ctx.createBuffer(1,sr*len,sr), d=b.getChannelData(0);
+  let lp=0;
+  for(let i=0;i<d.length;i++){
+    lp+=(type==='bridge'?.2:.05)*(Math.random()-.5-lp);
+    d[i]=lp*(type==='joint'?.4:1);
+    if(type==='bridge') d[i]=d[i]*1.3+Math.sin(2*Math.PI*86*i/sr)*.06*(.6+Math.random()*.8);
+  }
+  // 60km/h・レール長25mのときの「ガタンゴトン」
+  if(type!=='longrail') for(const at of [0,.126,.828,.954])
+    for(let i=0;i<sr*.08;i++) d[(Math.round(at*sr)+i)%d.length]+=((Math.random()-.5)*.6+Math.sin(2*Math.PI*110*i/sr)*.5)*Math.exp(-i/(sr*.015));
+  return b;
+}
+
+async function loadRun(){
+  await Promise.all(RUN_TYPES.map(async t=>{
+    const b=await loadSound(t+'.mp3');
+    runFile[t]=!!b; runBuf[t]=b||makeRun(t);
+  }));
+}
+
+function updateRun(){
+  const type=document.querySelector('[name=run]:checked').value;
+  if(!runBuf[type]) return;
+  if(type!==runType){
+    if(runSrc) runSrc.stop();
+    runGain?.disconnect();
+    runSrc=ctx.createBufferSource(); runGain=ctx.createGain();
+    runSrc.buffer=runBuf[type]; runSrc.loop=true; runGain.gain.value=0;
+    runSrc.connect(runGain).connect(master); runSrc.start(); runType=type;
+  }
+  const level=$('runOn').checked ? Math.min(speed/70,1) : 0;
+  runGain.gain.setTargetAtTime(level, ctx.currentTime, .1);
+  runSrc.playbackRate.setTargetAtTime(Math.max(.35,Math.min(1.7,speed/60)), ctx.currentTime, .1);
+}
+
 // ----- 運転操作 -----
 const notchName = n => n === -9 ? '非常 (EB)' : n < 0 ? 'B' + -n : n ? 'P' + n : '切 (N)';
 
@@ -210,8 +351,13 @@ function setLever(v){
   lever.value = v;
   const next = v === 0 ? 0 : -v;
   if(notch === -9 && next > -9) playRelease(seEB, 1.6);
-  else if(notch < 0 && notch > -9 && next >= 0) playRelease(seBrake, .9);
+  else if(notch < 0 && next > notch){
+    if(soundOn && node) for(let i=0;i<Math.min(next,0)-notch;i++) chirp(i*.11);
+    if(next >= 0 && seBrake) playRelease(seBrake, .9);
+  }
   notch = next;
+  $('knob').textContent = notchName(notch);
+  $('knob').style.top = `calc(30px + (100% - 60px) * ${(9-v)/14})`;
   $('notch').textContent = notchName(notch);
   $('notch').style.color = `var(--${notch > 0 ? 'p' : notch < 0 ? 'b' : 'n'})`;
 }
@@ -226,13 +372,20 @@ addEventListener('keydown', e => {
   e.preventDefault(); setLever(k);
 });
 
-[[9,'非常'],[8,'B8'],[4,'B4'],[1,'B1'],[0,'切'],[-1,'P1'],[-5,'P5']].forEach(([v,t]) => {
-  const s = document.createElement('span');
-  s.textContent = t;
-  s.style.top = `calc(8px + (100% - 16px) * ${(9-v)/14})`;
+[...Array(15).keys()].forEach(i => {
+  const v=9-i, s=document.createElement('span');
+  s.textContent = v===9 ? '非常' : v>0 ? 'B'+v : v<0 ? 'P'+-v : '切';
+  s.style.top = i/14*100+'%';
   s.style.color = `var(--${v > 0 ? 'b' : v < 0 ? 'p' : 'n'})`;
   $('ticks').append(s);
 });
+function drag(e){
+  const r=$('mascon').getBoundingClientRect();
+  const v=Math.round(9-14*Math.max(0,Math.min(1,(e.clientY-r.top-30)/(r.height-60))));
+  if(v!==+lever.value) setLever(v);
+}
+$('mascon').onpointerdown = e => { $('mascon').setPointerCapture(e.pointerId); drag(e); };
+$('mascon').onpointermove = e => { if($('mascon').hasPointerCapture(e.pointerId)) drag(e); };
 
 // ----- 走行計算と表示 -----
 function accel(){
@@ -284,7 +437,8 @@ function loop(now){
     node.parameters.get('async').setValueAtTime(+isAsync, ctx.currentTime);
     node.parameters.get('brake').setValueAtTime(+braking, ctx.currentTime);
   }
-  $('speed').firstChild.textContent = speed.toFixed(1) + ' ';
+  updateMeters(dt);
+  if(soundOn && node) updateRun();
   $('freq').textContent = fs.toFixed(1) + ' Hz';
   $('mode').textContent = !drive ? '停止' : pulses ? `同期 ${pulses}パルス` : `非同期 ${$('carrier').value} Hz`;
   drawWave(fs, pulses, m, drive);
