@@ -66,7 +66,7 @@ body{padding:8px}h1{font-size:15px;margin:0 0 6px;padding-bottom:4px;border-bott
 </head>
 <body>
 <main>
-<h1>E233系1000番台 VVVFシミュレーター <small style="font-weight:normal;color:var(--sub)">版7</small></h1>
+<h1>E233系1000番台 VVVFシミュレーター <small style="font-weight:normal;color:var(--sub)">版8</small></h1>
 <button id="start">音声を入れる</button>
 <div id="status" role="status">レバーは上がブレーキ、下が力行です</div>
 
@@ -88,6 +88,8 @@ body{padding:8px}h1{font-size:15px;margin:0 0 6px;padding-bottom:4px;border-bott
     <input type="range" id="lever" min="-5" max="9" step="1" value="0" aria-label="マスコンハンドル">
   </div>
   <div class="quick"><button data-v="9" style="background:#b3261e">非常</button><button data-v="0">切</button><button id="reset">停車に戻す</button></div>
+  <div class="quick"><button id="doorOpen">ドアを開ける</button><button id="doorClose" disabled>ドアを閉める</button></div>
+  <div id="doorMsg" role="status" style="font-size:12px;color:var(--sub);margin-top:4px">ドア: 閉</div>
 </div>
 <details class="panel"><summary>設定と詳細</summary>
   <dl><dt>ノッチ</dt><dd id="notch"></dd><dt>インバータ周波数</dt><dd id="freq"></dd><dt>PWMモード</dt><dd id="mode"></dd></dl>
@@ -377,23 +379,59 @@ const ANNOUNCE = [
   ['次は', 'ann1.mp3'], ['まもなく', 'ann2.mp3'], ['ドアが閉まります', 'ann3.mp3'],
   ['急停車します', 'ann4.mp3'], ['車内でのお願い', 'ann5.mp3'], ['終点です', 'ann6.mp3']
 ];
-let voice=null, voiceBtn=null;
+const voice=new Audio();
+let voiceBtn=null, voiceId=0;
 function stopVoice(){
-  if(voice) voice.pause();
+  voiceId++; voice.pause();
   voiceBtn?.classList.remove('playing');
-  voice=voiceBtn=null;
+  voiceBtn=null;
 }
+function announce(label,file,btn){
+  stopVoice();
+  const id=voiceId;
+  voiceBtn=btn; btn?.classList.add('playing');
+  voice.src=file; voice.muted=false; voice.volume=+$('vol').value;
+  $('annMsg').textContent='放送中: '+label;
+  voice.onended=()=>{ if(id===voiceId){ stopVoice(); $('annMsg').textContent='放送が終わりました'; } };
+  voice.play().catch(()=>{ if(id===voiceId){ stopVoice(); $('annMsg').textContent=file+' を再生できません。index.html と同じフォルダに置いてください'; } });
+}
+// 最初の「音声を入れる」で、放送の自動再生を許可しておく
+$('start').addEventListener('click',()=>{
+  const id=voiceId;
+  voice.src=ANNOUNCE[3][1]; voice.muted=true;
+  voice.play().then(()=>{ if(id===voiceId) voice.pause(); }).catch(()=>{});
+},{once:true});
+
+// ----- ドアとホームの環境音 -----
+const DOOR_FILES={open:'door_open.mp3', close:'door_close.mp3', platform:'platform.mp3'};
+const sndOpen=new Audio(DOOR_FILES.open), sndClose=new Audio(DOOR_FILES.close), platform=new Audio(DOOR_FILES.platform);
+platform.loop=true;
+let doorOpen=false, fade=null;
+function playFile(a){
+  a.currentTime=0; a.volume=+$('vol').value;
+  a.play().catch(()=>{ $('doorMsg').textContent=a.getAttribute('src')+' を再生できません'; });
+}
+function setDoor(open){
+  if(open && speed>0.5){ $('doorMsg').textContent='走行中はドアを開けられません'; return; }
+  doorOpen=open;
+  $('doorOpen').disabled=open; $('doorClose').disabled=!open;
+  $('doorMsg').textContent=open?'ドア: 開(閉めるまで加速しません)':'ドア: 閉';
+  clearInterval(fade);
+  (open?sndClose:sndOpen).pause();
+  playFile(open?sndOpen:sndClose);
+  if(open) playFile(platform);
+  else fade=setInterval(()=>{   // 環境音は約1.5秒で消す
+    platform.volume=Math.max(0,platform.volume-.05);
+    if(platform.volume<=0){ platform.pause(); clearInterval(fade); }
+  },75);
+}
+$('doorOpen').onclick=()=>setDoor(true);
+$('doorClose').onclick=()=>setDoor(false);
+
 ANNOUNCE.forEach(([label,file]) => {
   const b=document.createElement('button');
   b.textContent=label;
-  b.onclick=()=>{
-    stopVoice();
-    const a=new Audio(file);
-    voice=a; voiceBtn=b; b.classList.add('playing');
-    $('annMsg').textContent='放送中: '+label;
-    a.onended=()=>{ if(voice===a){ stopVoice(); $('annMsg').textContent='放送が終わりました'; } };
-    a.play().catch(()=>{ if(voice===a){ stopVoice(); $('annMsg').textContent=file+' を再生できません。index.html と同じフォルダに置いてください'; } });
-  };
+  b.onclick=()=>announce(label,file,b);
   $('annList').append(b);
 });
 $('annStop').onclick=()=>{ stopVoice(); $('annMsg').textContent='放送を止めました'; };
@@ -416,6 +454,7 @@ function setLever(v){
     if(soundOn && node) for(let i=0;i<Math.min(next,0)-notch;i++) chirp(i*.11);
     if(next >= 0 && seBrake) playRelease(seBrake, .9);
   }
+  if(next === -9 && notch !== -9) announce(ANNOUNCE[3][0], ANNOUNCE[3][1], $('annList').children[3]);
   notch = next;
   $('knob').textContent = notchName(notch);
   $('knob').style.top = `calc(30px + (100% - 60px) * ${(9-v)/14})`;
@@ -454,6 +493,7 @@ function accel(){
   if(notch === -9) return -EB_DEC;
   if(notch < 0) return BRAKE_DEC * notch/8 - drag;
   if(notch > 0){
+    if(doorOpen) return -drag;
     // 高速域は定出力・特性領域として加速度を落とす
     const f = Math.min(1, 40/speed);
     return POWER_ACC * notch/5 * f; // P5・40km/h未満でちょうど2.5km/h/s
@@ -479,7 +519,7 @@ function loop(now){
   speed = Math.max(0, Math.min(MAX_SPEED, speed + accel()*dt));
 
   // 非常ブレーキは空気ブレーキのみとして扱う
-  const drive = speed < MAX_SPEED && notch > 0 || notch < 0 && notch > -9 && speed > REGEN_OFF ? 1 : 0;
+  const drive = !doorOpen && speed < MAX_SPEED && notch > 0 || notch < 0 && notch > -9 && speed > REGEN_OFF ? 1 : 0;
   const fs = drive ? Math.max(speed*HZ_PER_KMH, 1) : 0;
   const braking = notch < 0;
   const isAsync = speed < (braking ? ASYNC_END_BRAKE : ASYNC_END_POWER);
