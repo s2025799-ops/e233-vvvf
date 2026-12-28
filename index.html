@@ -55,7 +55,7 @@ summary{padding:10px;cursor:pointer}
 <body>
 <main>
 <h1>E233系1000番台 VVVFシミュレーター</h1>
-<div style="font-size:12px;color:var(--sub);text-align:right">版 5(車内放送付き)</div>
+<div style="font-size:12px;color:var(--sub);text-align:right">版 6</div>
 <button id="start">音声を入れる</button>
 <div id="status" role="status">レバーは上がブレーキ、下が力行です</div>
 
@@ -286,10 +286,12 @@ const mrY=bar(410,350,750,700,1000,[700,800,900,1000],'MR',20);
 rect(410,mrY(880),60,mrY(780)-mrY(880),'#c9694f');
 const mrPin=el('path',{d:'M405 -8H470L487 0L470 8H405Z',fill:'#ff5a40'});
 
-let bc=300, mr=850, compressor=false, lastNotch=0;
+// ノッチごとのBC圧(kPa): 切, B1〜B8, 非常。B6=500が基準
+const BC_KPA=[0,100,180,260,340,420,500,580,660,700];
+let bc=0, mr=850, compressor=false, lastNotch=0;
 function updateMeters(dt){
-  // BCとMRは見た目用の簡易モデル(回生中は空気圧を低めにする)
-  const target = notch===-9 ? 420 : notch<0 ? -notch*45*(speed>1?.35:1) : 0;
+  // MRは見た目用の簡易モデル
+  const target = BC_KPA[-Math.min(notch,0)]; // 切・力行は0
   bc += (target-bc)*Math.min(1,dt*5);
   if(notch<0 && notch<lastNotch) mr -= (lastNotch-Math.max(notch,lastNotch-9))*2;
   lastNotch=notch;
@@ -443,7 +445,7 @@ function accel(){
   if(notch > 0){
     // 高速域は定出力・特性領域として加速度を落とす
     const f = Math.min(1, 40/speed);
-    return POWER_ACC * notch/5 * f - drag;
+    return POWER_ACC * notch/5 * f; // P5・40km/h未満でちょうど2.5km/h/s
   }
   return -drag;
 }
