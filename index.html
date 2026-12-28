@@ -483,7 +483,7 @@ $('bellOff').onclick=()=>{ bellOff(); $('bellMsg').textContent='OFF'; };
 $('bellType').onchange=()=>{ if(bellSrc) bellOn(); };
 
 // ----- 走行中のランダム効果音: mp3があれば使い、無ければ合成音 -----
-const FX=[['空気バネ','airspring',1.2],['フランジ','flange',1.8],['ポイント通過','point',1.6],['連結部の軋み','coupler',.9]];
+const FX=[['空気バネ','airspring',1.2],['フランジ','flange',1.8],['ポイント通過','Point',1.6],['連結部の軋み','coupler',.9]];
 const fxBuf=[];
 let fxEnabled=false, fxWait=3, fxSrc=null;
 function synthFx(type,len){
