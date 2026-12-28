@@ -59,6 +59,7 @@ label span{width:96px}label input{flex:1;accent-color:var(--orange)}
 
 <section class="panel">
   <label><span>音量</span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.8"></label>
+  <label><span>実音の割合</span><input type="range" id="mix" min="0" max="1" step="0.05" value="1"></label>
   <label><span>非同期キャリア</span><input type="range" id="carrier" min="400" max="2000" step="10" value="750"><output id="carrierOut">750Hz</output></label>
   <div style="font-size:12px;color:var(--sub)">キーボード: ↓力行側 / ↑ブレーキ側 / N 切 / スペース 非常</div>
 </section>
@@ -106,6 +107,49 @@ class VVVF extends AudioWorkletProcessor{
 }
 registerProcessor('vvvf',VVVF);`;
 
+// ----- 実音: 録音から現在の速度に当たる部分を細かく切り出してつなぐ -----
+const REC_T=[0.7,5,8,11,14,16,19,24,29,35,42,47,48.5,55,62,66,72,78,82.5]; // 録音の秒
+const REC_V=[0,10.2,17.2,24.3,31.3,35.9,42.8,54.3,64.9,73.9,81.5,85.9,86.2,71.3,53.1,42.7,27.4,12.2,1]; // その時のkm/h
+const GRAIN=.25, HOP=.125, REC_MAX=86;
+let rec, synth, real, nextAt=0, prevPos=null;
+
+function recTime(v, braking){
+  const a = braking ? 12 : 0, b = braking ? 18 : 11;
+  for(let i=a;i<b;i++){
+    const v0=REC_V[i], v1=REC_V[i+1];
+    if((v-v0)*(v-v1) <= 0) return REC_T[i]+(REC_T[i+1]-REC_T[i])*(v-v0)/(v1-v0);
+  }
+  return braking ? (v > 80 ? 48.5 : 82.3) : (v > 80 ? 47 : .7);
+}
+
+// 直前の粒と波形がつながる位置を前後5msから探す(音の揺れを減らす)
+function align(pos){
+  const d=rec.getChannelData(0), sr=rec.sampleRate, base=Math.round(pos*sr);
+  if(prevPos===null || Math.abs(prevPos+HOP-pos)>1) return pos;
+  const ref=Math.round((prevPos+HOP)*sr), R=Math.round(sr*.005);
+  let best=0, score=-Infinity;
+  for(let k=-R;k<=R;k+=2){
+    let s=0, e=1e-9;
+    for(let i=0;i<600;i+=2){ const y=d[base+k+i]||0; s+=y*(d[ref+i]||0); e+=y*y; }
+    if(s/Math.sqrt(e)>score){ score=s/Math.sqrt(e); best=k; }
+  }
+  return (base+best)/sr;
+}
+
+function scheduleGrains(braking, level){
+  if(nextAt < ctx.currentTime) nextAt = ctx.currentTime + .02;
+  while(nextAt < ctx.currentTime + .1){
+    const pos = align(Math.max(0, Math.min(rec.duration-GRAIN, recTime(speed, braking)-GRAIN/2)));
+    const s=ctx.createBufferSource(), g=ctx.createGain();
+    s.buffer=rec;
+    g.gain.setValueAtTime(0, nextAt);
+    g.gain.linearRampToValueAtTime(level, nextAt+HOP);
+    g.gain.linearRampToValueAtTime(0, nextAt+GRAIN);
+    s.connect(g).connect(real); s.start(nextAt, pos, GRAIN);
+    prevPos=pos; nextAt+=HOP;
+  }
+}
+
 async function loadSound(url){
   try{
     const r = await fetch(url);
@@ -122,8 +166,10 @@ async function initAudio(){
   node = new AudioWorkletNode(ctx, 'vvvf');
   master = ctx.createGain();
   master.gain.value = +$('vol').value;
-  node.connect(master).connect(ctx.destination);
-  [seBrake, seEB] = await Promise.all([loadSound('brake.mp3'), loadSound('eb.mp3')]);
+  synth = ctx.createGain(); real = ctx.createGain();
+  node.connect(synth).connect(master).connect(ctx.destination);
+  real.connect(master);
+  [seBrake, seEB, rec] = await Promise.all(['brake.mp3','eb.mp3','motor.mp3'].map(loadSound));
 }
 
 // 緩解音。mp3が無いときは排気音を合成
@@ -147,7 +193,8 @@ $('start').onclick = async function(){
     await (soundOn ? ctx.resume() : ctx.suspend());
     this.textContent = soundOn ? '音声を切る' : '音声を入れる';
     $('status').textContent = !soundOn ? '音声は停止中です'
-      : (seBrake && seEB) ? '音声オン' : '音声オン(mp3が無い緩解音は合成音です)';
+      : !rec ? '音声オン(motor.mp3が読めないため合成音です)'
+      : (seBrake && seEB) ? '音声オン' : '音声オン(緩解音の一部は合成音です)';
   }catch(e){
     console.error(e); ready = null;
     $('status').textContent = '音声を開始できません。https か localhost で開き直してください';
@@ -228,7 +275,12 @@ function loop(now){
   if(node && soundOn){
     const level = Math.min(Math.abs(notch)/(notch > 0 ? 3 : 4), 1)*.4 + .6;
     const set = (name, v, tc=.03) => node.parameters.get(name).setTargetAtTime(v, ctx.currentTime, tc);
-    set('speed', speed); set('fc', +$('carrier').value); set('drive', drive*level);
+    set('speed', speed);
+    const mix = rec && drive && speed <= REC_MAX ? +$('mix').value : 0;
+    synth.gain.setTargetAtTime(1-mix, ctx.currentTime, .08);
+    real.gain.setTargetAtTime(mix, ctx.currentTime, .08);
+    if(mix) scheduleGrains(braking, level);
+    else prevPos = null; set('fc', +$('carrier').value); set('drive', drive*level);
     node.parameters.get('async').setValueAtTime(+isAsync, ctx.currentTime);
     node.parameters.get('brake').setValueAtTime(+braking, ctx.currentTime);
   }
