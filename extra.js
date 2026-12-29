@@ -148,6 +148,41 @@ window.updateFx=dt=>{
   prevSpeed=speed;
 };
 
+// ----- 走行音を大きくする -----
+const runRow=addSlider(squealRow,'走行音の音量',0,6,2.5);
+const runSlider=runRow.querySelector('input');
+let runBus, routed;
+function boostRun(){
+  runBus=ctx.createGain();
+  const limit=ctx.createDynamicsCompressor();
+  limit.threshold.value=-6; limit.ratio.value=12; limit.attack.value=.003;
+  runBus.connect(limit).connect(master);
+  runSlider.oninput=()=>runBus.gain.value=+runSlider.value; runSlider.oninput();
+  // 録音や合成音ごとの音量差をそろえる
+  RUN_TYPES.forEach(type=>{
+    const b=runBuf[type], data=[...Array(b.numberOfChannels)].map((_,c)=>b.getChannelData(c));
+    let peak=0;
+    data.forEach(d=>{for(const v of d) peak=Math.max(peak,Math.abs(v))});
+    if(peak>0) data.forEach(d=>{for(let i=0;i<d.length;i++) d[i]*=.8/peak});
+  });
+}
+const baseRun=updateRun;
+window.updateRun=()=>{
+  baseRun();
+  if(runBus && runGain && runGain!==routed){ routed=runGain; runGain.disconnect(); runGain.connect(runBus); }
+};
+
+// ----- ホームドア(homedoor_open.mp3 / homedoor_close.mp3) -----
+const homeOpen=new Audio('homedoor_open.mp3'), homeClose=new Audio('homedoor_close.mp3');
+const baseDoor=setDoor;
+window.setDoor=open=>{
+  const before=doorOpen;
+  baseDoor(open);
+  if(doorOpen===before) return;       // 走行中などでドアが動かないときは鳴らさない
+  (before?homeOpen:homeClose).pause();
+  playFile(doorOpen?homeOpen:homeClose);
+};
+
 const baseInit=initAudio;
-window.initAudio=async()=>{ await baseInit(); build(); boostVoice(); await Promise.all([ambience(),loadSqueal()]); };
+window.initAudio=async()=>{ await baseInit(); build(); boostVoice(); boostRun(); await Promise.all([ambience(),loadSqueal()]); };
 })();
