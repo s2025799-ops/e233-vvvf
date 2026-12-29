@@ -183,6 +183,41 @@ window.setDoor=open=>{
   playFile(doorOpen?homeOpen:homeClose);
 };
 
+// ----- brake.mp3は、一気に緩めたとき(0.6秒以内にB3以上から切まで)だけ鳴らす -----
+let brakeLog=[];
+const baseLever=setLever;
+window.setLever=v=>{
+  const before=notch, now=performance.now(), keep=seBrake;
+  brakeLog=brakeLog.filter(x=>now-x.t<600);
+  brakeLog.push({t:now,n:before});
+  seBrake=null;                        // 元の処理では鳴らさない
+  baseLever(v);
+  seBrake=keep;
+  if(before<0 && before>-9 && notch>=0){
+    if(keep && brakeLog.some(x=>x.n<=-3 && x.n>-9)) playRelease(keep,.9);
+    brakeLog=[];
+  }
+};
+
+// ----- 配置: ドアと発車ベルのスイッチを横並びにし、車内を運転台モニターの下へ -----
+const layout=document.createElement('style');
+layout.textContent=`
+#swRow{display:flex;justify-content:center;align-items:flex-start;gap:14px;margin-top:10px}
+#swRow #csw{flex:0 0 170px;width:170px;margin:0;padding:10px}
+#bellSide{flex:1 1 0;min-width:0;max-width:180px}
+#bellSide label span{display:none}
+#platformSec{grid-template-columns:1fr}
+@media (orientation:landscape) and (min-width:600px){
+  #cab{grid-row:1 / span 2}
+  #platformSec{grid-column:1;grid-row:2;margin-top:0}
+}`;
+document.head.append(layout);
+const side=$('bellBox').parentElement, swRow=document.createElement('div');
+side.id='bellSide'; swRow.id='swRow';
+$('bellType').setAttribute('aria-label','発車ベルの種類');
+$('csw').before(swRow);
+swRow.append($('csw'),side);
+
 const baseInit=initAudio;
 window.initAudio=async()=>{ await baseInit(); build(); boostVoice(); boostRun(); await Promise.all([ambience(),loadSqueal()]); };
 })();
