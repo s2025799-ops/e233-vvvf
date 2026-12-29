@@ -69,6 +69,36 @@ function build(){
   };
   slider.oninput=apply; apply();
 }
+// ----- 車内環境音: 空調と補助電源のうなり(cabin.mp3があればそちらを使う) -----
+const ambRow=document.createElement('label');
+ambRow.innerHTML='<span>車内環境音</span><input type="range" min="0" max="1" step="0.05" value="0.5">';
+row.after(ambRow);
+const ambSlider=ambRow.querySelector('input');
+
+async function ambience(){
+  const level=ctx.createGain(); level.connect(master);
+  const apply=()=>level.gain.setTargetAtTime(+ambSlider.value,ctx.currentTime,.05);
+  ambSlider.oninput=apply; apply();
+  let b=await loadSound('cabin.mp3');
+  if(!b){
+    const sr=ctx.sampleRate, n=sr*4;
+    b=ctx.createBuffer(2,n,sr);
+    for(let c=0;c<2;c++){
+      const d=b.getChannelData(c); let low=0, mid=0;
+      for(let i=0;i<n;i++){
+        const t=i/sr, w=Math.random()-.5;
+        low+=.02*(w-low); mid+=.25*(w-mid);
+        d[i]=low*.45                                  // 空調の低いゴー
+          +(mid-low)*.07*(1+.08*Math.sin(2*Math.PI*.5*t+c))  // 吹き出し口のサー
+          +Math.sin(2*Math.PI*120*t)*.012              // 補助電源のうなり
+          +Math.sin(2*Math.PI*360*t+c)*.005;
+      }
+    }
+  }
+  const src=ctx.createBufferSource(); src.buffer=b; src.loop=true;
+  src.connect(level); src.start();
+}
+
 const baseInit=initAudio;
-window.initAudio=async()=>{ await baseInit(); build(); };
+window.initAudio=async()=>{ await baseInit(); build(); await ambience(); };
 })();
