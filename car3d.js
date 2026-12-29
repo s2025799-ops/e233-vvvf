@@ -4,7 +4,7 @@ if(!window.THREE) return;
 let R; try{ R=new THREE.WebGLRenderer({antialias:true}); }catch(e){ return; }
 R.setPixelRatio(Math.min(devicePixelRatio,2));
 const E=R.domElement;
-E.style.cssText='width:100%;aspect-ratio:10/9;display:block;border-radius:10px;touch-action:pan-y;cursor:grab';
+E.style.cssText='width:100%;height:auto;margin:0;aspect-ratio:10/9;display:block;border-radius:10px;touch-action:pan-y;cursor:grab';
 E.setAttribute('aria-label','車内(横にドラッグで見回し、ダブルタップで正面)');
 $('car').replaceWith(E);
 
