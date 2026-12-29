@@ -99,6 +99,55 @@ async function ambience(){
   src.connect(level); src.start();
 }
 
+// ----- 車内放送を大きくする -----
+function addSlider(after,name,min,max,value){
+  const l=document.createElement('label');
+  l.innerHTML=`<span>${name}</span><input type="range" min="${min}" max="${max}" step="0.05" value="${value}">`;
+  after.after(l); return l;
+}
+const annRow=addSlider(ambRow,'放送の音量',1,5,3), squealRow=addSlider(annRow,'キィ音',0,1,.6);
+const annSlider=annRow.querySelector('input'), squealSlider=squealRow.querySelector('input');
+
+function boostVoice(){
+  const boost=ctx.createGain(), limit=ctx.createDynamicsCompressor();
+  limit.threshold.value=-6; limit.knee.value=3; limit.ratio.value=12; limit.attack.value=.003; limit.release.value=.25;
+  ctx.createMediaElementSource(voice).connect(boost).connect(limit).connect(ctx.destination);
+  annSlider.oninput=()=>boost.gain.value=+annSlider.value; annSlider.oninput();
+}
+
+// ----- 発車・停車の「キィッ」(squeal_start.mp3 / squeal_stop.mp3 があれば使う) -----
+let squealStart, squealStop, prevSpeed=0;
+async function loadSqueal(){
+  [squealStart,squealStop]=await Promise.all(['squeal_start.mp3','squeal_stop.mp3'].map(loadSound));
+}
+function squeal(file,freq,sec){
+  if(!soundOn || !master) return;
+  let b=file;
+  if(!b){
+    const sr=ctx.sampleRate; b=ctx.createBuffer(1,Math.ceil(sr*sec),sr);
+    const d=b.getChannelData(0); let ph=0;
+    for(let i=0;i<d.length;i++){
+      const t=i/sr, k=i/d.length;
+      const f=freq*(1-.05*k)+25*Math.sin(2*Math.PI*11*t)+(Math.random()-.5)*60;
+      ph+=2*Math.PI*f/sr;
+      const env=Math.min(1,t/.12)*Math.min(1,(sec-t)/.15)*(.7+.3*Math.sin(2*Math.PI*7*t));
+      d[i]=(Math.sin(ph)+.45*Math.sin(1.48*ph)+.2*Math.sin(2.03*ph))*.13*env;
+    }
+  }
+  const src=ctx.createBufferSource(), g=ctx.createGain();
+  src.buffer=b; g.gain.value=+squealSlider.value; src.connect(g).connect(master); src.start();
+}
+const baseFx=updateFx;
+window.updateFx=dt=>{
+  baseFx(dt);
+  if(prevSpeed===0 && speed>0 && notch>0) squeal(squealStart,1900,.7);
+  if(prevSpeed>=5 && speed<5 && notch<0){
+    const decel=notch===-9 ? EB_DEC : BRAKE_DEC*-notch/8;
+    squeal(squealStop,2900,Math.max(.6,Math.min(2.5,speed/decel)));
+  }
+  prevSpeed=speed;
+};
+
 const baseInit=initAudio;
-window.initAudio=async()=>{ await baseInit(); build(); await ambience(); };
+window.initAudio=async()=>{ await baseInit(); build(); boostVoice(); await Promise.all([ambience(),loadSqueal()]); };
 })();
