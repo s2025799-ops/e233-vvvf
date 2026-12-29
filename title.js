@@ -105,7 +105,7 @@ const vol=ac.createGain(); vol.gain.value=0; vol.connect(ac.destination);
 let bgmOn=true, onTitle=true;
 function fadeBgm(){
   vol.gain.cancelScheduledValues(ac.currentTime);
-  vol.gain.setTargetAtTime(bgmOn&&onTitle?.5:0,ac.currentTime,.35);
+  vol.gain.setTargetAtTime(bgmOn?(onTitle?.5:.15):0,ac.currentTime,.35);
 }
 function synthBgm(){
   const sr=ac.sampleRate, step=.3, len=step*32, b=ac.createBuffer(1,Math.round(sr*len),sr), d=b.getChannelData(0);
@@ -126,10 +126,15 @@ function synthBgm(){
   const src=ac.createBufferSource(); src.buffer=b; src.loop=true; src.connect(vol); src.start();
 })();
 const bgmBtn=q('#tBgm');
-const label=()=>bgmBtn.textContent=ac.state!=='running'?'BGMを流す':bgmOn?'BGM: オン':'BGM: オフ';
-bgmBtn.onclick=()=>{ bgmOn=ac.state!=='running'?true:!bgmOn; ac.resume().then(label); label(); fadeBgm(); };
+const driveBtn=document.createElement('button');
+driveBtn.id='bgmDrive'; driveBtn.type='button';
+driveBtn.style.cssText='position:fixed;right:calc(10px + env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:90;padding:8px 12px;font-size:13px;opacity:.9';
+document.body.append(driveBtn);
+const label=()=>bgmBtn.textContent=driveBtn.textContent=!bgmOn?'BGM: オフ':ac.state!=='running'?'BGMを流す':'BGM: オン';
+bgmBtn.onclick=driveBtn.onclick=()=>{ bgmOn=bgmOn&&ac.state!=='running'?true:!bgmOn; ac.resume().then(label); label(); fadeBgm(); };
 // ブラウザの制限で、最初のタップまでは音が出せない
-t.addEventListener('click',()=>{ if(ac.state!=='running') ac.resume().then(()=>{label();fadeBgm()}); });
+addEventListener('keydown',()=>{ if(ac.state!=='running') ac.resume().then(()=>{label();fadeBgm()}) });
+addEventListener('click',()=>{ if(ac.state!=='running') ac.resume().then(()=>{label();fadeBgm()}); });
 ac.onstatechange=label; label();
 
 let busy=false;
@@ -152,7 +157,7 @@ function show(on){
   if(on) q('#tGo').focus(); else setTimeout(()=>{ if(t.classList.contains('fade')) t.style.visibility='hidden'; },550);
 }
 q('#tGo').onclick=()=>{ if(busy) return; onTitle=false; fadeBgm(); if(!soundOn) $('start').click(); depart(()=>show(false)); };
-q('#tMute').onclick=()=>{ if(busy) return; onTitle=false; fadeBgm(); depart(()=>show(false),false); };
+q('#tMute').onclick=()=>{ if(busy) return; onTitle=false; bgmOn=false; label(); fadeBgm(); depart(()=>show(false),false); };
 q('#tWords').onclick=()=>depart(()=>words(true));
 q('#tBack').onclick=()=>words(false);
 
