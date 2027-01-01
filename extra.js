@@ -36,7 +36,7 @@ function build(){
   const chain=(...n)=>n.reduce((a,b)=>(a.connect(b),b));
   const bus=gain(1), out=ctx.createDynamicsCompressor();
   out.threshold.value=-14; out.ratio.value=4; out.attack.value=.008; out.release.value=.2;
-  synth.disconnect(); real.disconnect(); synth.connect(bus); real.connect(bus);
+  synth.disconnect(); real.disconnect(); window.motorGate=ctx.createGain(); motorGate.connect(bus); synth.connect(motorGate); real.connect(motorGate);
   out.connect(master);
 
   // 正面の音(低音を持ち上げる)
@@ -109,10 +109,27 @@ const annRow=addSlider(ambRow,'放送の音量',1,5,3), squealRow=addSlider(annR
 const annSlider=annRow.querySelector('input'), squealSlider=squealRow.querySelector('input');
 
 // ----- サハの走行音: 速度に比例して高くなる。ノッチに関係なく鳴る -----
-const trailerSlider=addSlider(squealRow,'サハ走行音の音量',0,3,1.3).querySelector('input');
+// 車両の切り替え: モーター車はモーター音+サハ走行音、サハ車はサハ走行音だけ
+let sahaCar=false;
+const carRow=document.createElement('div');
+carRow.style.cssText='display:flex;gap:8px;margin:8px 0';
+const carButtons=[['モーター車',false],['サハ車',true]].map(([name,saha])=>{
+  const b=document.createElement('button');
+  b.type='button'; b.textContent=name; b.style.cssText='flex:1;padding:10px';
+  b.onclick=()=>{sahaCar=saha; showCar()};
+  carRow.append(b); return [b,saha];
+});
+const showCar=()=>carButtons.forEach(([b,saha])=>{
+  const on=saha===sahaCar;
+  b.setAttribute('aria-pressed',on);
+  b.style.background=on?'#f15a22':''; b.style.color=on?'#000':'';
+});
+showCar(); squealRow.before(carRow);
 let trailerBuf=null, trailer=null;
 setInterval(()=>{
   if(!ctx || !soundOn) return;
+  window.motorGate?.gain.setTargetAtTime(sahaCar?0:1,ctx.currentTime,.05);
+  if(runBus) runBus.gain.value=sahaCar?0:+runSlider.value;   // サハ車ではレールの合成音も消す
   if(!trailer){
     trailerBuf=trailerBuf||loadSound('trailer.mp3').then(b=>{
       if(!b) return;
@@ -125,7 +142,7 @@ setInterval(()=>{
   }
   const t=ctx.currentTime;
   trailer.src.playbackRate.setTargetAtTime(Math.max(.15,speed/70),t,.08);   // 70km/hで録音そのままの高さ
-  trailer.gain.gain.setTargetAtTime(+trailerSlider.value*Math.min(1,speed/15)*(.4+.6*Math.min(1,speed/70)),t,.1);
+  trailer.gain.gain.setTargetAtTime(1.3*Math.min(1,speed/15)*(.4+.6*Math.min(1,speed/70)),t,.1);
 },50);
 
 function boostVoice(){
