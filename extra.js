@@ -184,7 +184,7 @@ window.setDoor=open=>{
 };
 
 // ----- brake.mp3は、一気に緩めたとき(0.6秒以内にB3以上から切まで)だけ鳴らす -----
-let brakeLog=[];
+let brakeLog=[], brakeOnBuf=null, ebHitBuf=null;
 const baseLever=setLever;
 window.setLever=v=>{
   const before=notch, now=performance.now(), keep=seBrake;
@@ -193,6 +193,17 @@ window.setLever=v=>{
   seBrake=null;                        // 元の処理では鳴らさない
   baseLever(v);
   seBrake=keep;
+  // 非常ブレーキの衝撃と軋み
+  if(notch===-9 && before!==-9 && soundOn){
+    ebHitBuf=ebHitBuf||loadSound('eb_hit.mp3');
+    ebHitBuf.then(b=>b && playRelease(b,1));
+  }
+  // ブレーキを込めた時の音。段が大きく動くほど大きく鳴らす
+  if(notch<0 && notch<before && soundOn){
+    brakeOnBuf=brakeOnBuf||loadSound('brake_on.mp3');
+    const g=Math.min(1, .35+(Math.min(before,0)-notch)*.12);
+    brakeOnBuf.then(b=>b && playRelease(b,g));
+  }
   if(before<0 && before>-9 && notch>=0){
     if(keep && brakeLog.some(x=>x.n<=-3 && x.n>-9)) playRelease(keep,.9);
     brakeLog=[];
@@ -221,3 +232,23 @@ swRow.append($('csw'),side);
 const baseInit=initAudio;
 window.initAudio=async()=>{ await baseInit(); build(); boostVoice(); boostRun(); await Promise.all([ambience(),loadSqueal()]); };
 })();
+
+// ----- サハの走行音: 速度に比例して高くなる。ノッチに関係なく鳴る -----
+const trailerSlider=addSlider(squealRow,'サハ走行音の音量',0,2,.8).querySelector('input');
+let trailerBuf=null, trailer=null;
+setInterval(()=>{
+  if(!ctx || !soundOn) return;
+  if(!trailer){
+    trailerBuf=trailerBuf||loadSound('trailer.mp3').then(b=>{
+      if(!b) return;
+      const src=ctx.createBufferSource(), gain=ctx.createGain();
+      src.buffer=b; src.loop=true; src.loopStart=.5; src.loopEnd=.5+8.5;
+      gain.gain.value=0; src.connect(gain).connect(master); src.start(0,.5);
+      trailer={src,gain};
+    });
+    return;
+  }
+  const t=ctx.currentTime;
+  trailer.src.playbackRate.setTargetAtTime(Math.max(.15,speed/70),t,.08);   // 70km/hで録音そのままの高さ
+  trailer.gain.gain.setTargetAtTime(+trailerSlider.value*Math.min(1,speed/15)*(.4+.6*Math.min(1,speed/70)),t,.1);
+},50);
