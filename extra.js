@@ -125,6 +125,41 @@ const showCar=()=>carButtons.forEach(([b,saha])=>{
   b.style.background=on?'#f15a22':''; b.style.color=on?'#000':'';
 });
 showCar(); squealRow.before(carRow);
+
+// ----- 警笛: 押している間だけ鳴る(H=電笛, J=空笛) -----
+const hornRow=document.createElement('div');
+hornRow.style.cssText='display:flex;gap:8px;margin:8px 0';
+const hornBufs={};
+const makeHorn=(name,file,key)=>{
+  const b=document.createElement('button');
+  b.type='button'; b.textContent=`${name} (${key.toUpperCase()})`;
+  b.style.cssText='flex:1;padding:14px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none';
+  let held=false, playing=null;
+  const on=async()=>{
+    if(held || !ctx || !soundOn) return;
+    held=true;
+    const buf=await (hornBufs[file]=hornBufs[file]||loadSound(file));
+    if(!buf || !held || playing) return;
+    const src=ctx.createBufferSource(), g=ctx.createGain();
+    src.buffer=buf; src.loop=true; src.loopStart=buf.duration*.3; src.loopEnd=buf.duration*.7;
+    src.connect(g).connect(master); src.start(); playing={src,g};
+  };
+  const off=()=>{
+    held=false;
+    if(!playing) return;
+    playing.g.gain.setTargetAtTime(0,ctx.currentTime,.05);
+    playing.src.stop(ctx.currentTime+.3); playing=null;
+  };
+  b.onpointerdown=e=>{e.preventDefault(); on()};
+  b.onpointerup=b.onpointercancel=b.onpointerleave=off;
+  b.oncontextmenu=e=>e.preventDefault();
+  addEventListener('keydown',e=>{if(e.key.toLowerCase()===key && !e.repeat && !e.ctrlKey && !e.metaKey) on()});
+  addEventListener('keyup',e=>{if(e.key.toLowerCase()===key) off()});
+  addEventListener('blur',off);
+  hornRow.append(b);
+};
+makeHorn('電笛','denteki.mp3','h'); makeHorn('空笛','kuteki.mp3','j');
+carRow.after(hornRow);
 let trailerBuf=null, trailer=null;
 setInterval(()=>{
   if(!ctx || !soundOn) return;
