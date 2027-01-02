@@ -71,7 +71,16 @@ const DOORS=[3.09,6.7,11.64,16.58];       // 扉の開口1.3
 const WINS=[[[5.195,5.895]],[[8.805,9.505],[9.575,10.835]],[[13.745,14.445],[14.515,15.775]],[[18.64,19.42]]];
 const BENCH=[[4.625,4],[8.21,7],[13.15,7]]; // [開始位置,人数] 1人0.46
 const H=2.27, WIN0=.8, WIN1=1.74;
-const span=(a,b,y0,y1,z,m,d=.05)=>box(b-a,y1-y0,d,m,X((a+b)/2),(y0+y1)/2,z);
+// 拡幅車体: 腰(高さ1.05m)から下を、床に向かって緩やかに内側へ絞る
+const WAIST=1.05, TUCK=.15;
+const inset=y=>y<WAIST?TUCK*Math.pow((WAIST-Math.max(y,0))/WAIST,2):0;
+function bend(w,h,d,m,x,y,z,p){
+  const geo=new THREE.BoxGeometry(w,h,d,1,16,1), a=geo.attributes.position, side=Math.sign(z||(p&&p.position.z));
+  for(let i=0;i<a.count;i++) a.setZ(i,a.getZ(i)-side*inset(a.getY(i)+y));
+  geo.computeVertexNormals();
+  return add(geo,m,x,y,z,p);
+}
+const span=(a,b,y0,y1,z,m,d=.05)=>bend(b-a,y1-y0,d,m,X((a+b)/2),(y0+y1)/2,z);
 const L=17.055;
 box(L,.1,2.8,new THREE.MeshLambertMaterial({map:floorT}),0,-.05,0);
 box(L,.06,2.8,'#f1efe8',0,H+.03,0);
@@ -89,7 +98,7 @@ function bench(s,p,n,red){
   span(p,p+len,.06,.36,s*1.2,'#35363a',.34);
   const pole=red?'#f2b400':'#cfd3d7';
   [p-.035,p+len+.035].forEach(q=>{
-    panel(.55,.86,.06,.14,'#f3f1e8',X(q),.75,s*1.1).rotation.y=Math.PI/2;
+    panel(.48,.86,.06,.14,'#f3f1e8',X(q),.75,s*1.07).rotation.y=Math.PI/2;
     limb([X(q),1.15,s*.83],[X(q),H,s*.86],.018,pole);
   });
   if(n===7)[2,5].forEach(i=>limb([X(p+i*.46),.48,s*.84],[X(p+i*.46),H,s*.86],.018,pole));
@@ -116,7 +125,7 @@ function bench(s,p,n,red){
     span(p,p+1.3,1.85,H,z,wall);
     [-1,1].forEach(e=>{
       const g=new THREE.Group();g.position.set(X(c)+e*.325,0,s*1.45);S.add(g);
-      const leaf=(w,h,x,y,m='#e9e9e5',t=.045)=>box(w,h,t,m,x,y,0,g);
+      const leaf=(w,h,x,y,m='#e9e9e5',t=.045)=>bend(w,h,t,m,x,y,0,g);
       leaf(.648,.86,0,.43);leaf(.648,.21,0,1.745);
       [-.259,.259].forEach(x=>leaf(.13,.78,x,1.25));
       [.87,1.63].forEach(y=>leaf(.41,.035,0,y,'#25272a',.055));
@@ -126,11 +135,16 @@ function bench(s,p,n,red){
     });
     box(1.16,.3,.03,'#1b1d20',X(c),2.05,s*1.36);
     lcds.push([plane(.52,.25,null,c-.29,2.05,s*1.34,s),plane(.52,.25,null,c+.29,2.05,s*1.34,s)]);
-    const t=add(new THREE.PlaneGeometry(1.3,.4),M('#e8bd00'),X(c),.003,s*1.17);t.rotation.x=-Math.PI/2;
+    const t=add(new THREE.PlaneGeometry(1.3,.4),M('#e8bd00'),X(c),.003,s*1.06);t.rotation.x=-Math.PI/2;
   });
+  DOORS.forEach(p=>[p-.1,p+1.4].forEach(q=>{
+    const bar=(pts,c)=>add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([y,z])=>new THREE.Vector3(X(q),y,s*z))),24,.02,8),c,0,0,0);
+    bar([[.18,1.22],[.4,1.05],[.65,.98]],'#cfd3d7');
+    bar([[.65,.98],[1.1,.93],[1.6,.98],[1.95,1.12],[2.1,1.33]],'#f2b400');
+  }));
   BENCH.forEach(([p,n])=>bench(s,p,n,false));
   [[5.545,0],[9.1,1],[10.5,2],[14,3],[15.5,4]].forEach(([p,i])=>plane(.68,.31,flat(ADS[(i+(s>0?2:0))%5]),p,2.0,s*1.37,s));
-  box(.06,.4,.28,'#b9bec3',X(2.47),.25,s*1.2);   // 立席ヒーター
+  box(.06,.4,.24,'#b9bec3',X(2.47),.27,s*1.08);   // 立席ヒーター
 });
 bench(1,18.07,3,true);                                  // 優先席(左側後位)
 [.75,1.0].forEach(y=>limb([X(18.0),y,-1.3],[X(19.3),y,-1.3],.02,'#f2b400'));  // 車いすスペース(右側後位)
