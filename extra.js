@@ -160,6 +160,52 @@ const makeHorn=(name,file,key)=>{
 };
 makeHorn('電笛','denteki.mp3','h'); makeHorn('空笛','kuteki.mp3','j');
 carRow.after(hornRow);
+
+// ----- 動く台車: 車輪の回転・ブレーキ・振動が運転と連動 -----
+const bogie=document.createElement('div');
+bogie.innerHTML=(()=>{
+  const c=(x,y,r,f,a='')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${a}/>`;
+  const rc=(x,y,w,h,f,r=0,a='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${a}/>`;
+  const wheel=x=>c(x,132,62,'#2b2c2e')+c(x,132,55,'#55585c')+`<g class="bw" data-x="${x}">${c(x,132,44,'#3c3e41')}${[0,90,180,270].map(a=>c(x,97,6,'#17181a',`transform="rotate(${a} ${x} 132)"`)).join('')}${rc(x-3,80,6,14,'#ddd')}</g>`;
+  const shoe=(x,d)=>`<g class="bs" data-d="${d}">${rc(x-(d>0?13:0),108,13,48,'#6d5348',5,'class="pad"')}</g>`;
+  return `<svg viewBox="0 0 520 200" role="img" aria-label="台車" style="width:100%;display:block;background:#1b1e24;border-radius:8px">
+  <g class="bb">${rc(0,0,520,34,'#c6c8c9')}${rc(0,34,520,6,'#777')}</g>
+  ${wheel(100)}${wheel(420)}${shoe(33,1)}${shoe(167,-1)}${shoe(353,1)}${shoe(487,-1)}
+  <g class="bf">
+    ${rc(205,38,110,30,'#222',14)}${rc(222,62,76,12,'#4a4c50',4)}
+    <path d="M62 66H178L205 82H315L342 66H458V98H360L325 130H195L160 98H62Z" fill="#46494e" stroke="#25262a" stroke-width="3"/>
+    ${c(235,104,17,'#5c5f64')}${c(285,104,17,'#5c5f64')}${rc(250,94,20,22,'#333',4)}
+    <g class="mt">${rc(232,132,56,26,'#3a3d42',8)}</g>
+    ${[100,420].map(x=>`${rc(x-20,60,40,40,'#393b3f',6)}${[70,78,86].map(y=>rc(x-16,y,32,4,'#17181a',2)).join('')}${rc(x-34,116,68,30,'#4b4e53',14)}${c(x,132,19,'#63666b')}${c(x,132,8,'#25262a')}`).join('')}
+  </g>
+  ${rc(0,194,520,6,'#8a6a55')}<path class="bg" d="M-40 190H560" stroke="#777" stroke-width="5" stroke-dasharray="4 16" fill="none"/>
+  </svg>`;
+})();
+squealRow.before(bogie);
+const bq=s=>[...bogie.querySelectorAll(s)];
+let bAngle=0, bDist=0, bLast=performance.now(), bJolt=0, bNotch=0;
+(function draw(now){
+  requestAnimationFrame(draw);
+  const dt=Math.min(.05,Math.max(0,(now-bLast)/1000)); bLast=now;
+  const ms=speed/3.6;
+  // 実寸(車輪径0.86m)の0.3倍速。実速だと速すぎて止まって見えるため
+  bAngle=(bAngle+ms/(Math.PI*.86)*360*.3*dt)%360; bDist+=ms*dt;
+  if(notch===-9 && bNotch!==-9 && speed>1) bJolt=1;
+  bNotch=notch; bJolt*=Math.exp(-dt*4);
+  const joint=d=>{const p=((bDist-d)%25+25)%25; return ms>0 && p<ms*.08 ? 2.5 : 0};  // 25mごとの継ぎ目
+  const shake=Math.min(1,speed/80);
+  const y=Math.sin(now/37)*shake*1.2+Math.sin(now/91)*shake+joint(0)+joint(2.1)+Math.sin(now/22)*bJolt*6;
+  const tilt=(joint(0)-joint(2.1))*.25+bJolt*1.2;
+  bq('.bw').forEach(e=>e.setAttribute('transform',`rotate(${bAngle} ${e.dataset.x} 132)`));
+  bq('.bf')[0].setAttribute('transform',`translate(0 ${y}) rotate(${tilt} 260 100)`);
+  bq('.bb')[0].setAttribute('transform',`translate(0 ${y*.4})`);
+  const brake=Math.max(0,-notch)/9;
+  bq('.bs').forEach(e=>e.setAttribute('transform',`translate(${brake>0?0:-6*e.dataset.d} 0)`));
+  bq('.pad').forEach(e=>e.setAttribute('fill',brake>0&&speed>1?`rgb(${150+105*brake},${85+40*brake},50)`:'#6d5348'));
+  bq('.mt')[0].style.display=sahaCar?'none':'';
+  bq('.mt rect')[0].setAttribute('fill',notch>0&&speed>0?'#f15a22':notch<0&&speed>5?'#4aa3ff':'#3a3d42');
+  bq('.bg')[0].style.strokeDashoffset=(bDist*40)%20;
+})(performance.now());
 let trailerBuf=null, trailer=null;
 setInterval(()=>{
   if(!ctx || !soundOn) return;
