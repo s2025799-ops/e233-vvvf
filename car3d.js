@@ -9,7 +9,7 @@ E.setAttribute('aria-label','車内(横にドラッグで見回し、ダブル�
 $('car').replaceWith(E);
 
 const S=new THREE.Scene(); S.background=new THREE.Color('#a9d4f5');
-const C=new THREE.PerspectiveCamera(62,10/9,.05,60); C.rotation.order='YXZ'; C.position.set(2.7,1.48,0);
+const C=new THREE.PerspectiveCamera(62,10/9,.05,60); C.rotation.order='YXZ'; C.position.set(18.9-10.95,1.48,0);
 S.add(new THREE.HemisphereLight('#ffffff','#6f6862',.82));
 const sun=new THREE.DirectionalLight('#fff',.28); sun.position.set(1.5,3,2); S.add(sun);
 
@@ -65,107 +65,111 @@ const ADS=[
 // ----- 床・天井(拡幅車体: 肩を丸め、腰下は内側へ傾ける) -----
 const floorT=canvas(256,256,g=>{g.fillStyle='#b49a84';g.fillRect(0,0,256,256);for(let i=0;i<2500;i++){g.fillStyle=Math.random()<.5?'#a68d78':'#c0a893';g.fillRect(Math.random()*256,Math.random()*256,2,2)}});
 floorT.wrapS=floorT.wrapT=THREE.RepeatWrapping;floorT.repeat.set(8,3);
-box(8,.1,2.9,new THREE.MeshLambertMaterial({map:floorT}),0,-.05,0);
-box(8,.1,2.4,'#ecebe6',0,2.48,0);
-box(8,.02,.5,'#c9cbc8',0,2.42,0);
-for(let x=-3.8;x<4;x+=.12) box(.04,.01,.42,'#8b8f8e',x,2.405,0);
-[-.62,.62].forEach(z=>box(8,.02,.12,new THREE.MeshBasicMaterial({color:'#fffdf4'}),0,2.42,z));
-
-const doors=[];
+// ----- クハE233-1000の図面寸法(m)。位置pは車両前面からの距離 -----
+const X=p=>p-10.95;                       // 客室(2.42〜19.475)の中央を原点に
+const DOORS=[3.09,6.7,11.64,16.58];       // 扉の開口1.3
+const WINS=[[[5.195,5.895]],[[8.805,9.505],[9.575,10.835]],[[13.745,14.445],[14.515,15.775]],[[18.64,19.42]]];
+const BENCH=[[4.625,4],[8.21,7],[13.15,7]]; // [開始位置,人数] 1人0.46
+const H=2.27, WIN0=.8, WIN1=1.74;
+const span=(a,b,y0,y1,z,m,d=.05)=>box(b-a,y1-y0,d,m,X((a+b)/2),(y0+y1)/2,z);
+const L=17.055;
+box(L,.1,2.8,new THREE.MeshLambertMaterial({map:floorT}),0,-.05,0);
+box(L,.06,2.8,'#f1efe8',0,H+.03,0);
+box(L,.02,.5,'#c9cbc8',0,H-.005,0);
+[-.6,.6].forEach(z=>box(L,.02,.12,new THREE.MeshBasicMaterial({color:'#fffdf4'}),0,H-.012,z));
+const doors=[], lcds=[];
+function plane(w,h,m,p,y,z,s){const o=add(new THREE.PlaneGeometry(w,h),m,X(p),y,z);if(s>0)o.rotation.y=Math.PI;return o}
+function bench(s,p,n,red){
+  const len=n*.46;
+  for(let i=0;i<n;i++){
+    const x=X(p+.23+i*.46), c=red?'#8e2732':i%2?'#1f2990':'#2530a4';
+    panel(.445,.12,.52,.04,red?'#2b2a30':c,x,.43,s*1.09);
+    panel(.445,.48,.09,.1,c,x,.76,s*1.31).rotation.x=s*.1;
+  }
+  span(p,p+len,.06,.36,s*1.2,'#35363a',.34);
+  const pole=red?'#f2b400':'#cfd3d7';
+  [p-.035,p+len+.035].forEach(q=>{
+    panel(.55,.86,.06,.14,'#f3f1e8',X(q),.75,s*1.1).rotation.y=Math.PI/2;
+    limb([X(q),1.15,s*.83],[X(q),H,s*.86],.018,pole);
+  });
+  if(n===7)[2,5].forEach(i=>limb([X(p+i*.46),.48,s*.84],[X(p+i*.46),H,s*.86],.018,pole));
+  [.98,1.12,1.26].forEach(z=>limb([X(p),1.78,s*z],[X(p+len),1.78,s*z],.011,'#b9bec3'));
+  for(let i=0;i<=n;i+=2) limb([X(p+i*.46),1.78,s*.98],[X(p+i*.46),1.86,s*1.37],.011,'#b9bec3');
+}
 [-1,1].forEach(s=>{
-  box(8,.04,.36,'#e3e2dc',0,2.34,s*1.27).rotation.x=s*.55;
-  [-1,1].forEach(e=>{
-    box(3.3,.96,.08,'#dcdbd5',e*2.35,.475,s*1.4).rotation.x=s*.07;
-    box(3.3,.62,.1,'#e4e3dd',e*2.35,2.11,s*1.42);
-    [[.82,.24],[2.45,.14],[3.82,.36]].forEach(([x,w])=>box(w,.86,.1,'#e4e3dd',e*x,1.37,s*1.42));
-    [[1.66,1.44],[3.08,1.12]].forEach(([x,w])=>{ // 窓枠
-      [.96,1.78].forEach(y=>box(w,.035,.05,'#8d9196',e*x,y,s*1.37));
-      [-w/2,w/2].forEach(d=>box(.035,.85,.05,'#8d9196',e*x+d,1.37,s*1.37));
+  const z=s*1.4, wall='#e6e5df';
+  let from=2.42;
+  [...DOORS,19.475].forEach((d,i)=>{
+    const wins=i?WINS[i-1]:[];
+    span(from,d,0,WIN0,z,wall); span(from,d,WIN1,H,z,wall);
+    let a=from;
+    wins.forEach(([u,v])=>{
+      span(a,u,WIN0,WIN1,z,wall); a=v;
+      [WIN0,WIN1].forEach(y=>span(u,v,y-.02,y+.02,s*1.37,'#8d9196'));
+      [u,v].forEach(q=>span(q-.02,q+.02,WIN0,WIN1,s*1.37,'#8d9196'));
     });
-    // 7人掛け座席
-    const red=e<0, base=red?'#8e2732':'#2530a4';
-    for(let i=0;i<6;i++){
-      const x=e*(1.2+i*.45), c=i%2?(red?'#7a1f2a':'#1f2990'):base;
-      panel(.435,.13,.5,.04,red?'#2b2a30':c,x,.43,s*1.08);
-      panel(.435,.5,.1,.12,c,x,.77,s*1.31).rotation.x=s*.1;
-    }
-    box(2.7,.3,.36,'#35363a',e*2.33,.19,s*1.2);
-    // 袖仕切り: 肩が斜めの白い大型板とドット模様
-    const pole=red?'#f2b400':'#cfd3d7';
-    [.93,3.74].forEach(x=>{
-      const sh=new THREE.Shape();[[-.3,.28],[.3,.28],[.3,.95],[.12,1.2],[-.06,1.2],[-.3,.9]].forEach(([a,b],i)=>sh[i?'lineTo':'moveTo'](a,b));
-      const g=new THREE.ExtrudeGeometry(sh,{depth:.07,bevelEnabled:true,bevelSize:.015,bevelThickness:.015});
-      const m=add(g,'#f3f1e8',e*x-.035,0,s*1.08);m.rotation.y=Math.PI/2;m.position.set(e*x-.035,0,s*1.08);
-      [-.05,.05].forEach(d=>[-.09,-.03,.03,.09].forEach(a=>ball(.012,'#d8d5c9',e*x+d,.62+Math.abs(a)*.1,s*1.08+a)));
-      const pts=[[x,.9,.82],[x,1.4,.78],[x,1.85,.84],[x,2.4,.93]].map(([a,b,c])=>new THREE.Vector3(e*a,b,s*c));
-      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),20,.019,8),pole,0,0,0);
+    span(a,d,WIN0,WIN1,z,wall);
+    from=d+1.3;
+  });
+  DOORS.forEach(p=>{
+    const c=p+.65;
+    span(p,p+1.3,1.85,H,z,wall);
+    [-1,1].forEach(e=>{
+      const g=new THREE.Group();g.position.set(X(c)+e*.325,0,s*1.45);S.add(g);
+      const leaf=(w,h,x,y,m='#e9e9e5',t=.045)=>box(w,h,t,m,x,y,0,g);
+      leaf(.648,.86,0,.43);leaf(.648,.21,0,1.745);
+      [-.259,.259].forEach(x=>leaf(.13,.78,x,1.25));
+      [.87,1.63].forEach(y=>leaf(.41,.035,0,y,'#25272a',.055));
+      [-.2,.2].forEach(x=>leaf(.03,.78,x,1.25,'#25272a',.055));
+      leaf(.025,1.84,-e*.312,.925,'#f2c200',.052);
+      if(s<0)doors.push({d:g,e,cx:X(c)});
     });
-    [2.3].forEach(x=>{limb([e*x,.5,s*.83],[e*x,1.6,s*.83],.019,pole);limb([e*x,1.6,s*.83],[e*x,2.38,s*.93],.019,pole)});
-    // 荷棚
-    [1.0,1.14,1.28].forEach(z=>limb([e*.93,1.82,s*z],[e*3.74,1.82,s*z],.012,'#b9bec3'));
-    for(let x=1;x<3.8;x+=.54) limb([e*x,1.82,s*.98],[e*x,1.9,s*1.37],.012,'#b9bec3');
-    // 荷棚上の広告
-    for(let i=0;i<3;i++){
-      const p=add(new THREE.PlaneGeometry(.68,.34),flat(ADS[(i+(e>0?2:0)+(s>0?1:0))%5]),e*(1.33+i*.78),2.1,s*1.362);
-      if(s>0)p.rotation.y=Math.PI;
-    }
+    box(1.16,.3,.03,'#1b1d20',X(c),2.05,s*1.36);
+    lcds.push([plane(.52,.25,null,c-.29,2.05,s*1.34,s),plane(.52,.25,null,c+.29,2.05,s*1.34,s)]);
+    const t=add(new THREE.PlaneGeometry(1.3,.4),M('#e8bd00'),X(c),.003,s*1.17);t.rotation.x=-Math.PI/2;
   });
-  box(1.4,.55,.1,'#e4e3dd',0,2.125,s*1.42);
-  [-1,1].forEach(e=>{
-    box(.09,1.86,.16,'#c3c5c6',e*.695,.93,s*1.41);
-    const d=new THREE.Group();d.position.set(e*.325,0,s*1.45);S.add(d);
-    box(.645,.86,.045,'#e9e9e5',0,.43,0,d);box(.645,.2,.045,'#e9e9e5',0,1.75,0,d);
-    [-.27,.27].forEach(x=>box(.105,.8,.045,'#e9e9e5',x,1.25,0,d));
-    [.87,1.64].forEach(y=>box(.45,.035,.055,'#25272a',0,y,0,d));
-    [-.22,.22].forEach(x=>box(.035,.8,.055,'#25272a',x,1.255,0,d));
-    box(.025,1.84,.052,'#f2c200',-e*.31,.93,0,d);
-    box(.645,.1,.05,'#aeb1b3',0,.05,0,d);
-    const st=add(new THREE.PlaneGeometry(.2,.13),flat(canvas(200,130,g=>{g.fillStyle='#ffd60a';g.fillRect(0,0,200,130);g.fillStyle='#222';g.textAlign='center';g.font='bold 30px sans-serif';g.fillText('手を挟まれ',100,55);g.fillText('ないように',100,95)}),THREE.DoubleSide),0,1.18,-s*.033,d);
-    if(s>0)st.rotation.y=Math.PI;
-    if(s<0)doors.push({d,e});
-  });
-  const t=add(new THREE.PlaneGeometry(1.45,.42),new THREE.MeshLambertMaterial({map:canvas(512,148,g=>{g.fillStyle='#d6a600';g.fillRect(0,0,512,148);g.fillStyle='#f8c900';for(let x=14;x<512;x+=28)for(let y=14;y<148;y+=28){g.beginPath();g.arc(x,y,9,0,7);g.fill()}})}),0,.003,s*1.15);
-  t.rotation.x=-Math.PI/2;
+  BENCH.forEach(([p,n])=>bench(s,p,n,false));
+  [[5.545,0],[9.1,1],[10.5,2],[14,3],[15.5,4]].forEach(([p,i])=>plane(.68,.31,flat(ADS[(i+(s>0?2:0))%5]),p,2.0,s*1.37,s));
+  box(.06,.4,.28,'#b9bec3',X(2.47),.25,s*1.2);   // 立席ヒーター
 });
-const stripe=new THREE.MeshLambertMaterial({map:canvas(64,256,g=>{for(let y=0;y<256;y+=32){g.fillStyle='#a5444a';g.fillRect(0,y,64,18);g.fillStyle='#c4837c';g.fillRect(0,y+18,64,14)}})});
-box(2.9,.012,1.7,stripe,-2.4,.004,0);
-// 車端と貫通扉
-[-4,4].forEach(x=>{
-  const k=x>0?-1:1;
-  box(.1,2.5,2.9,'#e8e4d6',x,1.25,0);
-  box(.06,2.02,1.0,'#b9bcbc',x+k*.06,1.01,0);
-  box(.03,1.34,.6,'#2a2d30',x+k*.095,1.22,0);
-  add(new THREE.PlaneGeometry(.52,1.26),flat(canvas(128,300,g=>{g.fillStyle='#d9dcd6';g.fillRect(0,0,128,300);g.fillStyle='#8a8f90';g.beginPath();g.moveTo(0,300);g.lineTo(45,190);g.lineTo(83,190);g.lineTo(128,300);g.fill();g.fillStyle='#fff';g.fillRect(55,20,18,90);g.fillStyle='#253a9a';g.fillRect(8,170,28,50);g.fillRect(92,170,28,50)})),x+k*.112,1.22,0).rotation.y=k*Math.PI/2;
-  box(.04,.22,.04,'#777',x+k*.11,1.05,.4);
-  [-.95,.95].forEach(z=>add(new THREE.PlaneGeometry(.45,.34),flat(ADS[z>0?0:2]),x+k*.056,1.62,z).rotation.y=k*Math.PI/2);
-});
-
+bench(1,18.07,3,true);                                  // 優先席(左側後位)
+[.75,1.0].forEach(y=>limb([X(18.0),y,-1.3],[X(19.3),y,-1.3],.02,'#f2b400'));  // 車いすスペース(右側後位)
+add(new THREE.CylinderGeometry(.07,.07,.4,12),'#c62828',X(19.34),.25,-1.22);   // 消火器
+[1,-1].forEach(s=>{const t=add(new THREE.PlaneGeometry(1.5,.55),M(s>0?'#a5444a':'#b9776f'),X(18.7),.002,s*.95);t.rotation.x=-Math.PI/2});
+// 乗務員室の仕切り(前位)と後位の貫通扉(幅0.9・高さ1.85)
+const sky=new THREE.MeshBasicMaterial({color:'#7fa6c4'}), fx=X(2.4);
+[[0,.95,0,2.8],[1.85,H,0,2.8],[.95,1.85,-1.33,.14],[.95,1.85,1.33,.14],[.95,1.85,-.4,.14],[.95,1.85,.4,.14]]
+  .forEach(([a,b,z,w])=>box(.06,b-a,w,'#dcdbd5',fx,(a+b)/2,z));
+box(.02,.9,2.75,sky,fx-.5,1.4,0); box(.4,.25,2.75,'#23262b',fx-.3,.95,0);
+box(.02,1.85,.62,'#c3c6c6',fx+.035,.925,0); box(.02,.75,.42,'#33424c',fx+.05,1.38,0);
+const rx=X(19.5);
+box(.06,H,2.8,'#e8e4d6',rx,H/2,0);
+box(.02,1.85,.9,'#b9bcbc',rx-.04,.925,0); box(.02,1.25,.52,'#5b6a73',rx-.06,1.15,0);
 // 吊り革
 const straps=[];
-const tri=new THREE.TorusGeometry(.095,.016,8,3);
-[-.74,.74].forEach(z=>{
-  limb([-4,2.08,z],[4,2.08,z],.017,'#cfd3d7');
-  for(let x=-3.6;x<=3.61;x+=.36){
-    const c=x<-1?'#f29b00':'#1d1e20';
-    const g=new THREE.Group();g.position.set(x,2.08,z);S.add(g);
-    box(.012,.22,.035,c,0,-.11,0,g);box(.045,.06,.04,'#ddd',0,-.02,0,g);
-    add(tri,c,0,-.31,0,g).rotation.set(0,Math.PI/2,Math.PI/2);
+const tri=new THREE.TorusGeometry(.085,.015,8,3);
+[-.7,.7].forEach(z=>{
+  limb([X(4.4),1.98,z],[X(19.3),1.98,z],.016,'#cfd3d7');
+  for(let p=4.6;p<19.2;p+=.4){
+    if(DOORS.some(d=>p>d-.1&&p<d+1.4)&&z<0&&p>16) continue;
+    const c=z>0&&p>17.9?'#f29b00':'#1d1e20';
+    const g=new THREE.Group();g.position.set(X(p),1.98,z);S.add(g);
+    box(.012,.17,.032,c,0,-.085,0,g);
+    add(tri,c,0,-.25,0,g).rotation.set(0,Math.PI/2,Math.PI/2);
     straps.push({g,a:0,va:0,b:0,vb:0,k:38+Math.random()*8});
   }
 });
 // 中吊り広告
-[-2.9,-1.55,1.55,2.9].forEach((x,i)=>{
-  [-.01,.01].forEach((d,k)=>add(new THREE.PlaneGeometry(.9,.42),flat(ADS[(i+k*2)%5]),x+d,2.12,0).rotation.y=(k?1:-1)*Math.PI/2);
-  [-.38,.38].forEach(z=>limb([x,2.32,z],[x,2.43,z],.006,'#999'));
+[5.5,9,10.6,14,15.6].forEach((p,i)=>{
+  [-.01,.01].forEach((d,k)=>add(new THREE.PlaneGeometry(.8,.36),flat(ADS[(i+k*2)%5]),X(p)+d,2.02,0).rotation.y=(k?1:-1)*Math.PI/2);
+  [-.34,.34].forEach(z=>limb([X(p),2.19,z],[X(p),H,z],.006,'#999'));
 });
 
 // ----- ドア上の2画面 -----
-box(1.16,.31,.03,'#1b1d20',0,2.11,-1.355);
 const lcd=document.createElement('canvas');lcd.width=512;lcd.height=256;
 const lcdT=new THREE.CanvasTexture(lcd);
-add(new THREE.PlaneGeometry(.52,.26),flat(lcdT),.29,2.11,-1.338);
 const adScreen=flat(ADS[2]);
-add(new THREE.PlaneGeometry(.52,.26),adScreen,-.29,2.11,-1.338);
+lcds.forEach(([a,b])=>{a.material=adScreen;b.material=flat(lcdT)});
 let shown='',clock=0;
 function sign(text){
   if(text===shown)return;shown=text;
@@ -176,7 +180,6 @@ function sign(text){
   lcdT.needsUpdate=true;
 }
 
-// ----- 乗客(まばらに) -----
 function person(x,z,face,sit,top,leg,hair,phone){
   const p=new THREE.Group();p.position.set(x,0,z);p.rotation.y=face;S.add(p);
   const skin='#e2b594', hip=sit?.57:.88, sh=hip+.46;
@@ -195,14 +198,8 @@ function person(x,z,face,sit,top,leg,hair,phone){
   });
   if(phone){box(.08,.13,.012,'#15171a',0,hip+(sit?.24:.32),.27,p).rotation.x=-.5}
 }
-person(-1.65,-1.12,0,true,'#35476b','#2b2d33','#1d1714',true);
-person(-3.0,-1.12,0,true,'#b48a5a','#4a5568','#4a2f20',false);
-person(2.1,-1.12,0,true,'#8d3f52','#33333a','#15110f',false);
-person(1.2,1.12,Math.PI,true,'#5d6f55','#2f3a4f','#6a5a4a',true);
-person(-.4,-.6,-.5,false,'#2f3033','#23252b','#141110',false);
-person(-2.3,.45,2.3,false,'#c9c2b4','#3d5a80','#3a2618',true);
-// 座席のかばん
-panel(.3,.24,.14,.07,'#6b4a32',2.55,.62,-1.08);
+[[5.1,-1,'#35476b',true],[8.9,-1,'#b48a5a',false],[14.6,-1,'#8d3f52',false],[9.8,1,'#5d6f55',true],[15.2,1,'#c9c2b4',true],[18.53,1,'#6a6f7a',false]]
+  .forEach(([p,side,top,phone])=>person(X(p),side*1.1,side>0?Math.PI:0,true,top,'#2f3a4f','#241a14',phone));
 
 // ----- 車窓 -----
 const city=canvas(1024,256,g=>{
@@ -211,11 +208,11 @@ const city=canvas(1024,256,g=>{
   g.fillStyle='#7d9b64';g.fillRect(0,165,1024,91);
 });
 city.wrapS=THREE.RepeatWrapping;
-[-1,1].forEach(s=>{const p=add(new THREE.PlaneGeometry(26,7),flat(city),0,1.2,s*6);if(s>0)p.rotation.y=Math.PI});
+[-1,1].forEach(s=>{const p=add(new THREE.PlaneGeometry(44,7),flat(city),0,1.2,s*6);if(s>0)p.rotation.y=Math.PI});
 const poles=[0,1,2,3].map(()=>box(.12,4,.12,'#555',0,1.5,-3.2));
 const home=new THREE.Group();S.add(home);
-box(14,.1,3,'#999',0,-.12,-3.1,home);box(14,.02,.18,'#f2c200',0,-.06,-2.4,home);box(14,1.3,.1,'#8f9499',0,.55,-4.6,home);
-[-2.1,.9,3.9].forEach(x=>box(.2,3,.2,'#6c7177',x,1.4,-3.8,home));
+box(24,.1,3,'#999',0,-.12,-3.1,home);box(24,.02,.18,'#f2c200',0,-.06,-2.4,home);box(24,1.3,.1,'#8f9499',0,.55,-4.6,home);
+[-8,-4,0,4,8].forEach(x=>box(.2,3,.2,'#6c7177',x,1.4,-3.8,home));
 [-1.3,2.2].forEach((x,i)=>add(new THREE.PlaneGeometry(1.6,.8),flat(ADS[i*3]),x,1.1,-4.53,home));
 
 // ----- 操作と更新 -----
@@ -240,10 +237,17 @@ function doorPos(dt){
   } else dT+=dt;
   return at(dWas?OPEN:CLOSE,dT);
 }
+const SPOTS=[18.9,15,10.3,5.4];   // 視点の位置(前面からの距離)
+let spot=0;
+const nav=document.createElement('div');nav.style.cssText='display:flex;gap:8px;margin:6px 0';
+[['前の方へ',1],['後ろの方へ',-1]].forEach(([t,d])=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.style.cssText='flex:1;padding:8px';
+  b.onclick=()=>spot=Math.max(0,Math.min(SPOTS.length-1,spot+d));nav.append(b)});
+E.after(nav);
 window.updateScene=dt=>{
+  C.position.x+=(SPOTS[spot]-10.95-C.position.x)*Math.min(1,dt*3);
   dist+=speed*dt/3.6;clock+=dt;
   open=doorPos(dt);
-  doors.forEach(({d,e})=>d.position.x=e*(.325+.63*open));
+  doors.forEach(({d,e,cx})=>d.position.x=cx+e*(.325+.63*open));
   city.offset.x=(dist*.015)%1;
   home.visible=doorOpen||open>.02||speed<.5;
   poles.forEach((p,i)=>{p.visible=!home.visible;p.position.x=6-((dist+i*3)%12)});
